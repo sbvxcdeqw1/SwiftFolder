@@ -3,7 +3,7 @@
   #error Pass /DSourceExe=<path to SwiftFolder.exe>
 #endif
 #ifndef AppVersion
-  #define AppVersion "0.12.4"
+  #define AppVersion "0.12.5"
 #endif
 
 [Setup]
@@ -47,8 +47,25 @@ Name: "{userdesktop}\SwiftFolder"; Filename: "{app}\SwiftFolder.exe"; WorkingDir
 
 [Run]
 Filename: "{app}\SwiftFolder.exe"; Parameters: "--from-setup"; Description: "{cm:LaunchProgram,SwiftFolder}"; Flags: nowait postinstall skipifsilent runasoriginaluser
+Filename: "{app}\SwiftFolder.exe"; Parameters: "--after-update 0"; Check: RelaunchAfterUpdate; Flags: nowait runasoriginaluser
+Filename: "{app}\SwiftFolder.exe"; Parameters: "--from-setup --background"; Check: ResumeInBackground; Flags: nowait runasoriginaluser
 
 [Code]
+function LaunchRequested: Boolean;
+begin
+  Result := WizardSilent and (Pos('/LAUNCH', Uppercase(GetCmdTail)) > 0);
+end;
+
+function ResumeInBackground: Boolean;
+begin
+  Result := LaunchRequested and (Pos('/BACKGROUND', Uppercase(GetCmdTail)) > 0);
+end;
+
+function RelaunchAfterUpdate: Boolean;
+begin
+  Result := LaunchRequested and not ResumeInBackground;
+end;
+
 function PrepareToInstall(var NeedsRestart: Boolean): String;
 var
   Exe: String;

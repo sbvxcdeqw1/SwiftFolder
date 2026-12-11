@@ -853,11 +853,54 @@ fn write_sha256(file: &Path) -> Result<(String, u64)> {
 /// `minisign -G -W` writes it; the release workflow passes the repository secret). The public half
 /// is built into Arke (`update_sig.rs`).
 fn signing_key() -> Result<minisign::SecretKey> {
+    if let Some(path) = std::env::var_os("SWIFTFOLDER_SIGNING_KEY_FILE") {
+        return minisign::SecretKey::from_file(path, Some(signing_password()?))
+            .map_err(|e| anyhow!("reading the SwiftFolder signing key: {e}"));
+    }
     let text = std::env::var("MINISIGN_SECRET_KEY")
         .ok()
         .filter(|t| !t.trim().is_empty())
         .context("MINISIGN_SECRET_KEY must be set: Arke only installs signed updates")?;
     secret_key_from(&text)
+}
+
+fn signing_password() -> Result<String> {
+    std::env::var("SWIFTFOLDER_KEY_PASSWORD")
+        .ok()
+        .filter(|password| !password.is_empty())
+        .context("SWIFTFOLDER_KEY_PASSWORD must be set")
+}
+
+fn generate_update_key(path: &Path) -> Result<()> {
+    use std::io::Write as _;
+    let pair = minisign::KeyPair::generate_encrypted_keypair(Some(signing_password()?))
+        .map_err(|e| anyhow!("generating a SwiftFolder signing key: {e}"))?;
+    let encrypted = pair
+        .sk
+        .to_box(Some("SwiftFolder update signing key"))
+        .map_err(|e| anyhow!("encoding the encrypted signing key: {e}"))?;
+    std::fs::OpenOptions::new()
+        .create_new(true)
+        .write(true)
+        .open(path)?
+        .write_all(encrypted.to_string().as_bytes())?;
+    println!("{}", pair.pk.to_base64());
+    Ok(())
+}
+
+fn sign_update(version: &str, paths: &[String]) -> Result<()> {
+    ensure!(!paths.is_empty(), "provide the release assets to sign");
+    let key = signing_key()?;
+    for path in paths {
+        let file = Path::new(path);
+        let name = file
+            .file_name()
+            .and_then(|name| name.to_str())
+            .context("invalid asset name")?;
+        let signature = sign(file, name, version, &key)?;
+        println!("{}", signature.display());
+    }
+    Ok(())
 }
 
 /// An unencrypted minisign secret key from its text: the whole file or the key line alone. Read
@@ -891,7 +934,7 @@ fn sign(file: &Path, asset: &str, version: &str, key: &minisign::SecretKey) -> R
         key,
         data,
         Some(&trusted_comment(asset, version)),
-        Some("arke update signature"),
+        Some("SwiftFolder update signature"),
     )
     .map_err(|e| anyhow!("signing {}: {e}", file.display()))?;
     // A key that isn't the one built into Arke would publish a release no Arke can update to.
@@ -904,7 +947,7 @@ fn sign(file: &Path, asset: &str, version: &str, key: &minisign::SecretKey) -> R
         checks,
         "the signing key doesn't match the update keys in {UPDATE_KEYS_FILE}"
     );
-    let path = root().join("dist").join(format!("{asset}.minisig"));
+    let path = file.with_file_name(format!("{asset}.minisig"));
     std::fs::write(&path, signature.to_string())
         .with_context(|| format!("writing {}", path.display()))?;
     Ok(path)
@@ -1255,6 +1298,8 @@ fn main() -> ExitCode {
         Some("build") => cmd_build(rest).map(|_| ()),
         Some("publish") => cmd_publish(rest),
         Some("sign-check") => cmd_sign_check(),
+        Some("generate-update-key") if args.len() == 2 => generate_update_key(Path::new(&args[1])),
+        Some("sign-update") if args.len() >= 3 => sign_update(&args[1], &args[2..]),
         Some("gpui-patches") => gpui_patches::run(&root(), rest),
         _ => Err(anyhow!(
             "usage: cargo xtask <change|status|version|release-version|i18n|licenses|build|publish|sign-check|gpui-patches> ..."

@@ -221,6 +221,9 @@ fn is_arke_exe(name: &str) -> bool {
         .file_stem()
         .map_or_default(|s| s.to_string_lossy().to_ascii_lowercase());
     exe && (stem == "swiftfolder"
+        || stem.strip_prefix("swiftfolder-").is_some_and(|version| {
+            version.starts_with(|c: char| c.is_ascii_digit()) && !version.ends_with("-setup")
+        })
         || stem == "arke"
         || (stem.starts_with("arke-") && stem != "arke-indexd"))
 }
@@ -1289,6 +1292,7 @@ mod tests {
     fn release_file_names_count_as_arke() {
         for name in [
             "SwiftFolder.exe",
+            "swiftfolder-0.12.5.exe",
             "arke.exe",
             "Arke.exe",
             "arke-0.1.1.exe",

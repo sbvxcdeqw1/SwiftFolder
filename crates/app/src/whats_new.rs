@@ -188,7 +188,7 @@ pub(crate) fn available_in(version: &str, localized: Option<&str>) -> Option<Rel
 /// Release asset name of the changelog in `lang` as it was when `version` was released
 /// (`cargo xtask publish` uploads and signs it). `None` for English, whose notes come on their own.
 fn localized_changelog_asset(lang: &str, version: &str) -> Option<String> {
-    (lang != "en").then(|| format!("arke-{version}-changelog.{lang}.md"))
+    (lang != "en").then(|| format!("swiftfolder-{version}-changelog.{lang}.md"))
 }
 
 /// Fetches the changelog in `lang` from the release of `version`, once its signature checks out
@@ -197,10 +197,7 @@ fn localized_changelog_asset(lang: &str, version: &str) -> Option<String> {
 #[cfg(not(test))]
 pub(crate) fn fetch_localized_changelog(lang: &str, version: &str) -> Option<String> {
     let asset = localized_changelog_asset(lang, version)?;
-    let url = format!(
-        "https://github.com/{}/releases/download/v{version}/{asset}",
-        build_info::RELEASES_REPO
-    );
+    let url = crate::update::release_asset_url(version, &asset);
     crate::update::signed_text(&url, &asset, version)
         .map_err(|err| log::info!("{lang} notes not shown: {err}"))
         .ok()
@@ -614,11 +611,11 @@ mod tests {
         let asset = |lang| localized_changelog_asset(lang, "0.9.0");
         assert_eq!(
             asset("zh-TW").as_deref(),
-            Some("arke-0.9.0-changelog.zh-TW.md")
+            Some("swiftfolder-0.9.0-changelog.zh-TW.md")
         );
         assert_eq!(
             asset("zh-CN").as_deref(),
-            Some("arke-0.9.0-changelog.zh-CN.md")
+            Some("swiftfolder-0.9.0-changelog.zh-CN.md")
         );
         assert_eq!(asset("en"), None);
     }
