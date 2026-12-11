@@ -498,6 +498,24 @@ pub(super) static ROWS: &[Row] = &[
     )
     .when(|_| crate::paths::is_portable()),
     Row::new(
+        (P::General, G::GeneralTop, 2),
+        "takeover",
+        "settings.takeover",
+        startup::takeover,
+    )
+    .words(&["file explorer", "default", "основной", "по умолчанию"])
+    .windows()
+    .holds(on_off!(open_folders_in_arke)),
+    Row::new(
+        (P::General, G::GeneralTop, 4),
+        "win-e",
+        "settings.win_e",
+        startup::win_e,
+    )
+    .sub()
+    .windows()
+    .holds(on_off!(win_e_opens_arke)),
+    Row::new(
         (P::General, G::GeneralTop, 10),
         "language",
         "settings.language",
@@ -1178,24 +1196,6 @@ pub(super) static ROWS: &[Row] = &[
     )
     .when(|_| crate::paths::is_portable()),
     Row::new(
-        (P::Integration, G::WindowsShell, 10),
-        "takeover",
-        "settings.takeover",
-        startup::takeover,
-    )
-    .words(&["file explorer", "default"])
-    .windows()
-    .holds(on_off!(open_folders_in_arke)),
-    Row::new(
-        (P::Integration, G::WindowsShell, 20),
-        "win-e",
-        "settings.win_e",
-        startup::win_e,
-    )
-    .sub()
-    .windows()
-    .holds(on_off!(win_e_opens_arke)),
-    Row::new(
         (P::Integration, G::WindowsShell, 30),
         "start-menu",
         "settings.start_menu",
@@ -1581,9 +1581,10 @@ mod tests {
         let keys = |rows: Vec<&'static Row>| rows.iter().map(|r| r.key).collect::<Vec<_>>();
         assert_eq!(keys(changed(&s, None)), ["show-hidden"]);
         assert_eq!(
-            keys(changed(&s, Some(PageId::Integration))),
-            ["takeover", "win-e", "start-menu"]
+            keys(changed(&s, Some(PageId::General))),
+            ["takeover", "win-e", "autostart", "keep-running"]
         );
+        assert_eq!(keys(changed(&s, Some(PageId::Integration))), ["start-menu"]);
     }
 
     /// "Reset all" leaves the user's own data: the favorites, the context menu, the shortcuts,

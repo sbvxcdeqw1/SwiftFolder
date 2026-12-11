@@ -1495,7 +1495,7 @@ fn win_e_shows_off_while_folders_dont_open_in_arke(cx: &mut TestAppContext) {
         said
     };
     let win_e = |cx: &mut VisualTestContext| {
-        settings_category(cx, &t!("settings.page_integration"));
+        settings_category(cx, &t!("settings.page_general"));
         cx.run_until_parked();
         named_as(&tree(cx), "Switch", &t!("settings.win_e"))["aria"]["toggled"].clone()
     };
@@ -1505,7 +1505,7 @@ fn win_e_shows_off_while_folders_dont_open_in_arke(cx: &mut TestAppContext) {
     let s = settings(cx);
     assert!(!s.keep_running && !s.open_folders_in_arke);
     assert_eq!(win_e(cx), Value::String("False".into()));
-    press(cx, &t!("settings.page_integration"), "win-e");
+    press(cx, &general, "win-e");
     let s = settings(cx);
     assert!(s.keep_running && s.open_folders_in_arke && s.win_e_opens_arke);
     assert_eq!(win_e(cx), Value::String("True".into()));

@@ -105,8 +105,8 @@ impl Handler {
             log::info!(
                 "folder handler: folder verbs {}",
                 match mode {
-                    VerbMode::Com => "call Arke over COM",
-                    VerbMode::Command => "run the command (COM does not reach Arke)",
+                    VerbMode::Com => "call SwiftFolder over COM",
+                    VerbMode::Command => "run the command (COM does not reach SwiftFolder)",
                 }
             );
         }

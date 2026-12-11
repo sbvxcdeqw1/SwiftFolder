@@ -51,9 +51,29 @@ pub(super) fn language(p: &Page<'_>, _: &mut Context<SettingsPanel>) -> AnyEleme
 pub(super) fn portable_note(_: &Page<'_>, _: &mut Context<SettingsPanel>) -> AnyElement {
     div()
         .px(theme::s_4())
+        .flex()
+        .flex_col()
+        .items_start()
+        .gap(theme::s_4())
         .text_size(theme::fs_12())
         .text_color(theme::text_subtle())
         .child(t!("settings.portable").to_string())
+        .child(
+            crate::components::Link::new(
+                "portable-install",
+                t!("settings.portable_install").into_owned(),
+            )
+            .key_stop()
+            .on_click(|_, _, cx| {
+                super::super::update_page::open_url(
+                    concat!(
+                        "https://github.com/sbvxcdeqw1/SwiftFolder",
+                        "/releases/latest/download/SwiftFolder-setup.exe"
+                    ),
+                    cx,
+                );
+            }),
+        )
         .into_any_element()
 }
 

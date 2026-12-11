@@ -220,7 +220,9 @@ fn is_arke_exe(name: &str) -> bool {
     let stem = path
         .file_stem()
         .map_or_default(|s| s.to_string_lossy().to_ascii_lowercase());
-    exe && (stem == "arke" || (stem.starts_with("arke-") && stem != "arke-indexd"))
+    exe && (stem == "swiftfolder"
+        || stem == "arke"
+        || (stem.starts_with("arke-") && stem != "arke-indexd"))
 }
 
 /// The exe path inside `"<exe>"<suffix>`.
@@ -802,7 +804,7 @@ pub fn describe(reg: &dyn Registry, exe: &Path) -> Vec<String> {
                 command.as_deref().and_then(registered_exe),
             ) {
                 (None, _) => "not set (File Explorer)".to_string(),
-                (_, Some(path)) if path == exe => "this Arke".to_string(),
+                (_, Some(path)) if path == exe => "this SwiftFolder".to_string(),
                 (_, Some(path)) => format!(
                     "another exe ({})",
                     path.file_name()
@@ -814,7 +816,7 @@ pub fn describe(reg: &dyn Registry, exe: &Path) -> Vec<String> {
                 None => "no DelegateExecute",
                 Some("") => "DelegateExecute empty",
                 Some(id) if id.eq_ignore_ascii_case(ARKE_CLSID) => {
-                    "DelegateExecute Arke's COM class"
+                    "DelegateExecute SwiftFolder's COM class"
                 }
                 Some(_) => "DelegateExecute set (the shell's own handler runs)",
             };
@@ -828,7 +830,7 @@ pub fn describe(reg: &dyn Registry, exe: &Path) -> Vec<String> {
             let who = match server.as_deref().and_then(|text| command_exe(text, "")) {
                 None if server.is_none() => "not registered".to_string(),
                 None => "another program".to_string(),
-                Some(path) if path == exe => "this Arke".to_string(),
+                Some(path) if path == exe => "this SwiftFolder".to_string(),
                 Some(path) => format!(
                     "another exe ({})",
                     path.file_name()
@@ -1061,10 +1063,10 @@ mod tests {
         assert_eq!(
             describe(&reg, exe()),
             [
-                "- folder open: this Arke, DelegateExecute empty",
+                "- folder open: this SwiftFolder, DelegateExecute empty",
                 "- folder explore: another exe (arke-0.2.0.exe), DelegateExecute set (the shell's own handler runs)",
                 "- Win+E: another program, DelegateExecute empty",
-                "- COM class: this Arke",
+                "- COM class: this SwiftFolder",
             ]
         );
     }
@@ -1286,6 +1288,7 @@ mod tests {
     #[test]
     fn release_file_names_count_as_arke() {
         for name in [
+            "SwiftFolder.exe",
             "arke.exe",
             "Arke.exe",
             "arke-0.1.1.exe",
@@ -1620,9 +1623,9 @@ mod tests {
         let lines = describe(&reg, exe());
         assert_eq!(
             lines[0],
-            "- folder open: this Arke, DelegateExecute Arke's COM class"
+            "- folder open: this SwiftFolder, DelegateExecute SwiftFolder's COM class"
         );
-        assert_eq!(lines[3], "- COM class: this Arke");
+        assert_eq!(lines[3], "- COM class: this SwiftFolder");
         reg.put(COM_SERVER, "", r#""D:\Old\arke.exe""#);
         assert_eq!(
             describe(&reg, exe())[3],

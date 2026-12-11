@@ -181,6 +181,8 @@ fn every_page_is_searched(cx: &mut TestAppContext) {
             0,
             &[
                 "settings.language",
+                "settings.takeover",
+                "settings.win_e",
                 "settings.autostart",
                 "settings.tray",
                 "settings.keep_running",
@@ -278,8 +280,6 @@ fn every_page_is_searched(cx: &mut TestAppContext) {
         (
             9,
             &[
-                "settings.takeover",
-                "settings.win_e",
                 "settings.start_menu",
                 "settings.external_preview",
                 "settings.external_copy",

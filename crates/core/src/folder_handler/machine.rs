@@ -28,7 +28,7 @@ pub const MARK_VALUE: &str = "RegisteredBy";
 /// [`MARK_VALUE`]'s text.
 pub const MARK: &str = "Open folders in Arke";
 /// The class's name, as the installer writes it.
-const NAME: &str = "Arke";
+const NAME: &str = "SwiftFolder";
 
 /// `Software\Classes\CLSID\{class}`.
 fn class_key() -> String {
