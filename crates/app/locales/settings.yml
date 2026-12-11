@@ -1445,6 +1445,9 @@ settings.tabs_top:
   ru: "Сверху"
   fr: "Haut"
   ko: "위쪽"
+settings.tabs_hidden:
+  en: No tabs
+  ru: "Без вкладок"
 settings.one_tab_per_folder:
   en: One tab per folder
   zh-TW: 每個資料夾只開一個分頁
@@ -1544,6 +1547,9 @@ settings.portable:
   ru: "Переносной режим: все хранится в папке данных рядом с arke.exe, поэтому параметры, которые записывали бы данные в Windows (меню «Пуск», автозапуск, обработка папок, служба поиска), отключены."
   fr: "Mode portable : tout reste dans le dossier de données à côté d'arke.exe ; les options qui écriraient dans Windows (menu Démarrer, démarrage, gestion des dossiers, service de recherche) sont donc désactivées."
   ko: "포터블 모드: 모든 파일이 arke.exe 옆의 data 폴더에 저장되므로 Windows에 기록하는 옵션(시작 메뉴, 시작 프로그램, 폴더 처리, 검색 서비스)은 꺼져 있습니다."
+settings.hide_phones:
+  en: Hide phones
+  ru: Скрывать телефоны
 settings.sidebar_peek:
   en: Open the collapsed sidebar when the pointer rests on it
   zh-TW: 收起的側邊欄在滑鼠停住時展開
@@ -2293,16 +2299,8 @@ settings.autostart:
   fr: "Démarrer à l'ouverture de session Windows"
   ko: "Windows에 로그인할 때 시작"
 settings.autostart_desc:
-  en: "Waits in the background without a window"
-  zh-TW: "在背景待命，不開視窗"
-  zh-CN: "在后台待命，不打开窗口"
-  de: Wartet ohne Fenster im Hintergrund
-  es: Espera en segundo plano sin ventana
-  pt-BR: Fica em espera em segundo plano, sem janela
-  ja: ウィンドウなしでバックグラウンドで待機します
-  ru: "Ждет в фоне без окна"
-  fr: "Attend en arrière-plan sans fenêtre"
-  ko: "창 없이 백그라운드에서 대기합니다"
+  en: Opens SwiftFolder when you sign in to Windows
+  ru: Открывает окно SwiftFolder при входе в Windows
 settings.tray:
   en: "Show icon in the notification area"
   zh-TW: "在通知區域顯示圖示"
@@ -2348,27 +2346,27 @@ settings.keep_running_desc:
   fr: "S'ouvre plus vite la fois suivante"
   ko: "다음에 더 빠르게 열립니다"
 settings.takeover:
-  en: "Open folders in Arke"
-  zh-TW: "用 Arke 開啟資料夾"
-  zh-CN: "用 Arke 打开文件夹"
-  de: Ordner in Arke öffnen
-  es: Abrir carpetas en Arke
-  pt-BR: Abrir pastas no Arke
-  ja: フォルダーを Arke で開く
-  ru: "Открывать папки в Arke"
-  fr: "Ouvrir les dossiers dans Arke"
-  ko: "Arke에서 폴더 열기"
+  en: "Use SwiftFolder as the default file manager"
+  zh-TW: "用 SwiftFolder 開啟資料夾"
+  zh-CN: "用 SwiftFolder 打开文件夹"
+  de: Ordner in SwiftFolder öffnen
+  es: Abrir carpetas en SwiftFolder
+  pt-BR: Abrir pastas no SwiftFolder
+  ja: フォルダーを SwiftFolder で開く
+  ru: "Использовать SwiftFolder вместо Проводника"
+  fr: "Ouvrir les dossiers dans SwiftFolder"
+  ko: "SwiftFolder에서 폴더 열기"
 settings.takeover_desc:
-  en: "Folders other apps open, \"Show in folder\" included, open in Arke; turn it off to undo it"
-  zh-TW: "其他程式開的資料夾（含「在資料夾中顯示」）也用 Arke；關閉即還原"
-  zh-CN: "其他程序打开的文件夹（含“在文件夹中显示”）也用 Arke；关闭即还原"
-  de: "Ordner aus anderen Apps, auch „Im Ordner anzeigen“, öffnen in Arke; zum Rückgängigmachen ausschalten"
-  es: "Las carpetas que abren otras aplicaciones, también «Mostrar en carpeta», se abren en Arke; desactívelo para deshacerlo"
-  pt-BR: "Pastas abertas por outros aplicativos, incluindo \"Mostrar na pasta\", abrem no Arke; desative para desfazer"
-  ja: "他のアプリが開くフォルダー（「フォルダーを開く」を含む）も Arke で開きます。オフで元に戻ります"
-  ru: "Папки, которые открывают другие приложения, включая «Показать в папке», открываются в Arke; отключите, чтобы отменить"
-  fr: "Les dossiers ouverts par d'autres applications, « Afficher dans le dossier » compris, s'ouvrent dans Arke ; désactivez l'option pour annuler"
-  ko: "다른 앱이 여는 폴더('폴더에서 보기' 포함)를 Arke에서 엽니다. 끄면 원래대로 돌아갑니다"
+  en: "Folders other apps open, \"Show in folder\" included, open in SwiftFolder; turn it off to undo it"
+  zh-TW: "其他程式開的資料夾（含「在資料夾中顯示」）也用 SwiftFolder；關閉即還原"
+  zh-CN: "其他程序打开的文件夹（含“在文件夹中显示”）也用 SwiftFolder；关闭即还原"
+  de: "Ordner aus anderen Apps, auch „Im Ordner anzeigen“, öffnen in SwiftFolder; zum Rückgängigmachen ausschalten"
+  es: "Las carpetas que abren otras aplicaciones, también «Mostrar en carpeta», se abren en SwiftFolder; desactívelo para deshacerlo"
+  pt-BR: "Pastas abertas por outros aplicativos, incluindo \"Mostrar na pasta\", abrem no SwiftFolder; desative para desfazer"
+  ja: "他のアプリが開くフォルダー（「フォルダーを開く」を含む）も SwiftFolder で開きます。オフで元に戻ります"
+  ru: "Папки, которые открывают другие приложения, включая «Показать в папке», открываются в SwiftFolder. Win+E тоже открывает SwiftFolder"
+  fr: "Les dossiers ouverts par d'autres applications, « Afficher dans le dossier » compris, s'ouvrent dans SwiftFolder ; désactivez l'option pour annuler"
+  ko: "다른 앱이 여는 폴더('폴더에서 보기' 포함)를 SwiftFolder에서 엽니다. 끄면 원래대로 돌아갑니다"
 settings.takeover_admin:
   en: "Programs run as administrator, like Task Manager, still open File Explorer"
   zh-TW: "工作管理員等以系統管理員執行的程式還會用檔案總管開"

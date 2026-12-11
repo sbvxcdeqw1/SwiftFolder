@@ -319,7 +319,7 @@ fn the_look_applies_as_it_is_picked(cx: &mut TestAppContext) {
     assert_eq!(settings(cx).density, Density::Compact);
     click(cx, "theme-1");
     assert_eq!(settings(cx).theme, ThemeMode::Dark);
-    assert_eq!(settings(cx).tab_layout, TabLayout::Vertical);
+    assert_eq!(settings(cx).tab_layout, TabLayout::Hidden);
     click(cx, "welcome-tabs-0");
     click(cx, "welcome-start");
     let s = settings(cx);

@@ -622,7 +622,11 @@ impl Sidebar {
         cx: &mut Context<Self>,
     ) {
         self.here_row.set(None);
-        for place in places.iter().filter(|p| in_this_pc(p.kind, mapped)) {
+        let tree_navigation = Workspace::tabs_hidden(cx);
+        for place in places.iter().filter(|p| {
+            in_this_pc(p.kind, mapped)
+                && !(tree_navigation && matches!(p.kind, PlaceKind::Folder(KnownFolder::Profile)))
+        }) {
             self.render_device(place, current, items, cx);
         }
         // The tree just opened to the current folder: scroll its row into view if needed.
@@ -650,14 +654,14 @@ impl Sidebar {
         if rule {
             out.push(section_rule(section_id(SidebarSection::Network).0));
         }
+        let buttons = if Workspace::tabs_hidden(cx) {
+            Vec::new()
+        } else {
+            vec![map_drive_button(cx).into_any_element()]
+        };
         out.push(
-            self.section_header(
-                SidebarSection::Network,
-                collapsed,
-                vec![map_drive_button(cx).into_any_element()],
-                cx,
-            )
-            .into_any_element(),
+            self.section_header(SidebarSection::Network, collapsed, buttons, cx)
+                .into_any_element(),
         );
         // Collapsed to its heading; adding a location stays one click away.
         if collapsed {
@@ -752,14 +756,16 @@ impl Sidebar {
             PlaceKind::Cloud => (Icon::Cloud, None),
         };
         // Drives get free space on the right and a thin usage bar under the label.
-        let space = space.filter(|&(_, total)| total > 0).map(|(free, total)| {
-            let used = 1. - free as f32 / total as f32;
-            DriveSpace {
-                free: arke_core::format::format_size(free),
-                used: used.clamp(0., 1.),
-                bytes: (free, total),
-            }
-        });
+        let space = space
+            .filter(|&(_, total)| total > 0 && !Workspace::tabs_hidden(cx))
+            .map(|(free, total)| {
+                let used = 1. - free as f32 / total as f32;
+                DriveSpace {
+                    free: arke_core::format::format_size(free),
+                    used: used.clamp(0., 1.),
+                    bytes: (free, total),
+                }
+            });
         let label = crate::place_names::place_label(
             &SettingsStore::global(cx).read(cx).settings.place_names,
             place,

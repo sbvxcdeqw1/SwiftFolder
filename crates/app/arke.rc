@@ -15,11 +15,11 @@ BEGIN
     BLOCK "040904B0"
     BEGIN
       VALUE "CompanyName", "Arke contributors"
-      VALUE "FileDescription", "Arke"
+      VALUE "FileDescription", "SwiftFolder"
       VALUE "FileVersion", "@VERSION@"
-      VALUE "InternalName", "arke"
-      VALUE "OriginalFilename", "arke.exe"
-      VALUE "ProductName", "Arke"
+      VALUE "InternalName", "SwiftFolder"
+      VALUE "OriginalFilename", "SwiftFolder.exe"
+      VALUE "ProductName", "SwiftFolder"
       VALUE "ProductVersion", "@VERSION@"
     END
   END

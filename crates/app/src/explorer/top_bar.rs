@@ -13,20 +13,11 @@
 //!   double click there maximizes it.
 //!
 //! With the tab strip in the title bar ([`tabs_in_title_bar`], tabs on top), the window draws the
-//! title row itself (`workspace/title_bar.rs`) and this one isn't drawn: the search moves into
-//! each pane's path box, as Files' Omnibar. The box shows the path with a magnifier at its end;
-//! the magnifier or Ctrl+F turns the same box, at the same width, into the search box, with the
-//! scope chip at its start and a × at its end that clears the search and brings the path back.
-//! While it holds a query it stays the search; Esc in the empty box or Ctrl+L goes back to the
-//! path. Each pane of a split has its own.
+//! title row itself (`workspace/title_bar.rs`). In a single pane, search sits beside the address.
+//! In a split, each pane combines address and search in one field to save space.
 //!
-//! Pane row (the first row of each pane's paper): Up, the path bar, the folder's or the
-//! selection's buttons, and the view buttons. What the pane is filtered or searched for shows in
-//! the search box (its tokens and scope, `explorer/search_tokens.rs`), not here. The item count and
-//! the selection's summary are in the status row along the paper's bottom
-//! (`explorer/status_chip.rs`, #528). The path bar keeps a share of the row set by the pane's
-//! width, and takes what the rest leaves over; what folds beside it depends on the width alone,
-//! never on the folder shown (see `explorer/fold.rs`).
+//! The file pane puts its address above the folder, selection and view commands. The item count
+//! and the selection's summary are in the status row (`explorer/status_chip.rs`).
 
 use std::cell::Cell;
 use std::rc::Rc;
@@ -82,8 +73,9 @@ pub(crate) fn tabs_in_title_bar(cx: &gpui::App) -> bool {
 
 /// [`tabs_in_title_bar`] for `settings`.
 pub(crate) fn tabs_in_title_bar_of(settings: &crate::settings::Settings) -> bool {
-    settings.tab_layout == crate::settings::TabLayout::Horizontal
-        && settings.tab_strip_place == crate::settings::TabStripPlace::TitleBar
+    settings.tab_layout == crate::settings::TabLayout::Hidden
+        || (settings.tab_layout == crate::settings::TabLayout::Horizontal
+            && settings.tab_strip_place == crate::settings::TabStripPlace::TitleBar)
 }
 
 /// Where the active pane's path box was drawn last, and its pane bar. The pages with a search box
@@ -155,7 +147,10 @@ fn page_search_slot(cx: &gpui::App) -> (Pixels, Pixels) {
         .map(|slot| (slot.path.get(), slot.bar.get()))
         .filter(|(path, _)| path.size.width > px(0.));
     match bounds {
-        Some((path, bar)) => ((path.left() - bar.left()).max(px(0.)), path.size.width),
+        Some((path, bar)) => (
+            (path.left() - bar.left()).max(px(0.)),
+            path.size.width.min(theme::scaled_px(300.)),
+        ),
         None => (
             theme::s_8() + theme::h_ctl() + theme::s_4(),
             theme::scaled_px(280.),
@@ -592,8 +587,13 @@ impl Explorer {
 
     /// The pane's first row: Up, the path bar, the folder's or the selection's buttons, and the
     /// view buttons. What the pane is searched for is the search box's (`search_tokens.rs`).
+    #[expect(
+        clippy::too_many_lines,
+        reason = "the address and command rows share keyboard focus"
+    )]
     pub(super) fn render_pane_row(
         &mut self,
+        nav: Option<AnyElement>,
         window: &Window,
         cx: &mut Context<Self>,
     ) -> AnyElement {
@@ -601,18 +601,17 @@ impl Explorer {
         self.path_bar.home = None;
         // From a drive's root Up goes to Home (#878).
         let can_up = self.can_go_up();
-        // How the row fits (#388, #474, #528), from the pane's width alone: the path bar keeps
-        // its share whatever folder it shows, and collapses levels to fit its box.
+        // The command row folds by available width, independent of the current path.
         let selecting = !self.search.mode && !self.selection.is_empty();
         let fold = self.row_layout(selecting, window);
         self.row_fold.row = Some(fold);
         // A path bar squeezed narrow (as laid out on the last frame) keeps only the current
         // folder.
         let slot = self.path_bar.slot.get();
-        let compact = fold.squeezed && slot > px(0.) && slot < path_compact_below();
-        // Tabs in the title bar: the path box doubles as the search box, in the same slot.
-        let search = self.path_shows_search(window, cx);
-        self.note_path_mode(self.display.search_in_path.then_some(search));
+        let compact = slot > px(0.) && slot < path_compact_below();
+        let combined = self.display.search_in_path && self.pane.split;
+        let search = combined && self.path_shows_search(window, cx);
+        self.note_path_mode(combined.then_some(search));
         // What screen readers are told: a button of the row moved or was hidden (R-2), else the
         // path box switched between the path and the search.
         let said = self
@@ -621,7 +620,14 @@ impl Explorer {
             .clone()
             .or_else(|| self.top_row.path_said.clone());
         // The path bar is a stop of its own: built before the row's buttons are recorded.
-        let path = self.render_path_slot(compact, search, window, cx);
+        let path = self.render_path_slot(compact, search, combined, window, cx);
+        let separate_search = (self.display.search_in_path && !combined).then(|| {
+            let width = (window.viewport_size().width * 0.23)
+                .clamp(theme::scaled_px(144.), theme::scaled_px(300.));
+            let state = self.search_box_state(window, cx);
+            self.sync_search_placeholder(width, window, cx);
+            self.render_search(state, width, window, cx)
+        });
         // The active pane's path box is where the pages put their search box (tabs in the title
         // bar).
         let path_box = (self.display.search_in_path && self.pane.active)
@@ -649,6 +655,43 @@ impl Explorer {
         if self.toolbar.end() {
             window.request_animation_frame();
         }
+        let address = div()
+            .flex()
+            .flex_none()
+            .items_center()
+            .gap(theme::s_4())
+            .h(theme::h_ctx())
+            .px(theme::s_8())
+            .children(nav)
+            .child(up)
+            .child(
+                div()
+                    .relative()
+                    .flex()
+                    .flex_1()
+                    .min_w(if self.pane.split {
+                        path_min_split()
+                    } else {
+                        path_min()
+                    })
+                    .h_full()
+                    .on_mouse_down(MouseButton::Right, |_, _, cx| cx.stop_propagation())
+                    .children(path_box.as_ref().map(|slot| measure(&slot.path)))
+                    .child(path),
+            )
+            .children(separate_search);
+        let commands = div()
+            .flex()
+            .flex_none()
+            .items_center()
+            .gap(theme::s_4())
+            .h(theme::h_ctx())
+            .px(theme::s_8())
+            .border_y_1()
+            .border_color(theme::line())
+            .child(info)
+            .child(div().flex_1().min_w_0())
+            .child(view);
         let this = cx.entity().downgrade();
         // A right click no button of the row takes (Up, the room around it) opens the bar's menu
         // too, so "Edit layout…" is within reach of the whole bar.
@@ -667,32 +710,10 @@ impl Explorer {
                     })
             })
             .flex()
+            .flex_col()
             .flex_none()
-            .items_center()
-            .gap(theme::s_4())
-            .h(theme::h_ctx())
-            .pl(theme::s_8())
-            .pr(theme::s_12())
-            .child(up)
-            .child(
-                div()
-                    .relative()
-                    .flex()
-                    .flex_1()
-                    .min_w(if self.pane.split {
-                        path_min_split()
-                    } else {
-                        path_min()
-                    })
-                    .h_full()
-                    // The path box keeps its own menus: what it doesn't take stays its own.
-                    .on_mouse_down(MouseButton::Right, |_, _, cx| cx.stop_propagation())
-                    .children(path_box.as_ref().map(|slot| measure(&slot.path)))
-                    .child(path),
-            )
-            .child(info)
-            .child(super::view::buttons::vertical_divider())
-            .child(view)
+            .child(address)
+            .child(commands)
             .into_any_element()
     }
 
@@ -711,7 +732,7 @@ impl Explorer {
         cx: &mut Context<Self>,
     ) -> AnyElement {
         self.path_bar.home = Some(home);
-        let path = self.render_path_slot(false, false, window, cx);
+        let path = self.render_path_slot(false, false, false, window, cx);
         let overlays = self.render_path_overlays(window, cx);
         let up = super::ghost_button("up", Icon::ArrowUp, false, t!("nav.up"), |_, _, _| {})
             .into_any_element();

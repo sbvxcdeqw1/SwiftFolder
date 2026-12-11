@@ -2257,7 +2257,12 @@ fn setup_workspace_services(
     crate::text_input::set_edit_labels(crate::cli::edit_label);
     cx.executor().allow_parking();
     cx.update(|cx| {
-        crate::commands::init(&crate::settings::SettingsStore::global(cx), cx);
+        let store = crate::settings::SettingsStore::global(cx);
+        store.update(cx, |store, _| {
+            store.settings.tab_layout = crate::settings::TabLayout::Vertical;
+            store.settings.tab_strip_place = crate::settings::TabStripPlace::OwnRow;
+        });
+        crate::commands::init(&store, cx);
     });
     cx.add_window_view(move |window, cx| {
         Workspace::new(

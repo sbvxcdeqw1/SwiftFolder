@@ -928,8 +928,8 @@ impl Explorer {
     /// The path bar's room outside its breadcrumbs: the bar's line and padding, the leading and
     /// trailing › and the blank area for clicking to edit, and with the search in the path box
     /// (tabs in the title bar) its magnifier.
-    fn path_chrome(&self) -> Pixels {
-        let magnifier = if self.display.search_in_path {
+    fn path_chrome(has_magnifier: bool) -> Pixels {
+        let magnifier = if has_magnifier {
             theme::h_ctl_xs()
         } else {
             Pixels::ZERO
@@ -951,6 +951,7 @@ impl Explorer {
     fn shown_crumbs(
         &self,
         compact: bool,
+        has_magnifier: bool,
         window: &Window,
     ) -> (
         Vec<(usize, Option<(String, PathBuf)>)>,
@@ -967,7 +968,7 @@ impl Explorer {
             let current = crumbs.into_iter().last();
             return (vec![(total - 1, current)], total, hidden);
         }
-        let Some(hide) = self.crumbs_to_hide(&crumbs, compact, window) else {
+        let Some(hide) = self.crumbs_to_hide(&crumbs, compact, has_magnifier, window) else {
             let shown = crumbs
                 .into_iter()
                 .enumerate()
@@ -995,6 +996,7 @@ impl Explorer {
         &self,
         crumbs: &[(String, PathBuf)],
         compact: bool,
+        has_magnifier: bool,
         window: &Window,
     ) -> Option<std::ops::Range<usize>> {
         let slot = self.path_bar.slot.get();
@@ -1008,7 +1010,7 @@ impl Explorer {
         // The slot is the bar's share of the pane row and what the rest left over, the same in
         // every folder (`Explorer::row_layout`, #528): the levels fold to fit it. Search results
         // shown here take the room of their tag too (#562).
-        let avail = slot - self.path_chrome() - self.search_tag_width(window);
+        let avail = slot - Self::path_chrome(has_magnifier) - self.search_tag_width(window);
         let (widths, more) = Self::crumb_widths(crumbs, window);
         super::layout::collapse_crumbs(&widths, avail, more)
     }
@@ -1020,6 +1022,7 @@ impl Explorer {
         &mut self,
         compact: bool,
         search: bool,
+        has_magnifier: bool,
         window: &Window,
         cx: &mut Context<Self>,
     ) -> AnyElement {
@@ -1030,7 +1033,7 @@ impl Explorer {
             self.render_filter_box(state, width, true, window, cx)
                 .into_any_element()
         } else {
-            self.render_path_bar(compact, window, cx)
+            self.render_path_bar(compact, has_magnifier, window, cx)
         };
         let slot = Rc::clone(&self.path_bar.slot);
         // The breadcrumbs collapse based on this width: when it changes, draw once more with the
@@ -1105,6 +1108,7 @@ impl Explorer {
     fn render_path_bar(
         &mut self,
         compact: bool,
+        has_magnifier: bool,
         window: &Window,
         cx: &mut Context<Self>,
     ) -> AnyElement {
@@ -1168,9 +1172,14 @@ impl Explorer {
         // tag; the leading › still lists the drives and places to jump to.
         let on_home = self.path_bar.on_home();
         let crumbs = if on_home {
-            vec![home_crumb()]
+            let label = if self.page() == Some(arke_core::NavPage::ThisPc) {
+                t!("sidebar.this_pc")
+            } else {
+                t!("home.title")
+            };
+            vec![home_crumb(label.into_owned())]
         } else {
-            self.crumb_elements(compact, window, cx)
+            self.crumb_elements(compact, has_magnifier, window, cx)
         };
         let current_dir = self
             .display_path()
@@ -1193,8 +1202,7 @@ impl Explorer {
             .filter(|_| !compact && search_tag.is_none())
             .map(|dir| Self::tail_chevron(dir, tail_open, cx));
         // Tabs in the title bar: the magnifier at the bar's end turns it into the search box.
-        let magnifier =
-            (self.display.search_in_path && !on_home).then(|| Self::path_search_magnifier(cx));
+        let magnifier = (has_magnifier && !on_home).then(|| Self::path_search_magnifier(cx));
         // The bar fills its slot. Pointed at, its hairline shows, as a text box's at rest; the
         // crumbs light up inside it.
         bar.cursor_text()
@@ -1270,10 +1278,11 @@ impl Explorer {
     fn crumb_elements(
         &self,
         compact: bool,
+        has_magnifier: bool,
         window: &Window,
         cx: &mut Context<Self>,
     ) -> Vec<AnyElement> {
-        let (shown, total, hidden) = self.shown_crumbs(compact, window);
+        let (shown, total, hidden) = self.shown_crumbs(compact, has_magnifier, window);
         let last = total.saturating_sub(1);
         let popup_parent = self
             .path_bar
@@ -1730,7 +1739,7 @@ fn path_tag_element(label: String, filter: bool, cx: &mut Context<Explorer>) -> 
 
 /// Home's one breadcrumb (#479), drawn as the current folder's is. It is no link: a click on it
 /// edits the path, as on the bar's blank end.
-fn home_crumb() -> AnyElement {
+fn home_crumb(label: String) -> AnyElement {
     div()
         .debug_selector(|| "crumb-home".to_owned())
         .flex()
@@ -1746,7 +1755,7 @@ fn home_crumb() -> AnyElement {
                 .text_size(theme::fs_15())
                 .font_weight(theme::FW_STRONG)
                 .text_color(theme::text())
-                .child(t!("home.title").into_owned()),
+                .child(label),
         )
         .into_any_element()
 }

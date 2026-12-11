@@ -2336,11 +2336,20 @@ impl Workspace {
 mod tests {
     use super::*;
 
+    fn sidebar_layout() -> Settings {
+        Settings {
+            tab_layout: TabLayout::Vertical,
+            tab_strip_place: TabStripPlace::OwnRow,
+            nav_pane_bar: Vec::new(),
+            ..Settings::default()
+        }
+    }
+
     /// Let go on the bin an item is hidden, unless it can't be or is already; a button of the
     /// navigation group goes to the place it is let go on, before the button it is let go on.
     #[test]
     fn items_land_where_the_model_allows() {
-        let mut s = Settings::default();
+        let mut s = sidebar_layout();
         let all = Scene::All;
         assert_eq!(
             land(&mut s, Target::Tray, Item::Cut, all),
@@ -2388,7 +2397,7 @@ mod tests {
     /// be hidden.
     #[test]
     fn the_strip_place_is_chosen_and_the_bin_refuses() {
-        let mut s = Settings::default();
+        let mut s = sidebar_layout();
         assert_eq!(place_strip(&mut s, TabStripPlace::TitleBar), None);
         s.tab_layout = TabLayout::Horizontal;
         assert!(place_strip(&mut s, TabStripPlace::TitleBar).is_some());
@@ -2404,7 +2413,7 @@ mod tests {
     /// an end goes on to the other place.
     #[test]
     fn shift_alt_moves_items_and_places() {
-        let mut s = Settings::default();
+        let mut s = sidebar_layout();
         let all = Scene::All;
         assert_eq!(
             shift(&mut s, Item::Cut, KeyMove::Earlier, all),
@@ -2452,7 +2461,7 @@ mod tests {
     /// items keep their place among them.
     #[test]
     fn the_keyboard_walks_the_window_in_reading_order() {
-        let mut s = Settings::default();
+        let mut s = sidebar_layout();
         layout::set_hidden(&mut s, Item::Network, true);
         let stops = Arrangement::of(&s, Scene::All).stops();
         assert_eq!(stops[0], Stop::Piece(Item::Back));

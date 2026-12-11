@@ -74,6 +74,10 @@ impl Workspace {
         window: &mut Window,
         cx: &mut Context<Self>,
     ) {
+        if Self::tabs_hidden(cx) {
+            crate::instance::open_new_window(Some(path));
+            return;
+        }
         if Self::one_tab_per_folder(cx)
             && let Some((tab, pane)) = self.tab_showing(&path, cx)
         {
@@ -668,6 +672,10 @@ impl Workspace {
 
     /// Opens a new tab on the current folder without going through Ctrl+T.
     pub(super) fn new_tab(&mut self, _: &NewTab, window: &mut Window, cx: &mut Context<Self>) {
+        if Self::tabs_hidden(cx) {
+            self.new_window(&NewWindow, window, cx);
+            return;
+        }
         let path = self.current_dir(cx);
         let at = self.tabs.len();
         self.open_tab(path, at, true, window, cx);

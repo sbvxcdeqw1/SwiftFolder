@@ -261,14 +261,14 @@ openwith.remove:
   fr: "Supprimer"
   ko: "제거"
 menu.open_terminal:
-  en: "Open in Terminal"
+  en: "Open terminal as administrator"
   zh-TW: "在終端機開啟"
   zh-CN: "在终端中打开"
   de: In Terminal öffnen
   es: Abrir en Terminal
   pt-BR: Abrir no Terminal
   ja: ターミナルで開く
-  ru: "Открыть в Терминале"
+  ru: "Открыть в терминале от администратора"
   fr: "Ouvrir dans Terminal"
   ko: "터미널에서 열기"
 menu.reset_column_order:
@@ -460,14 +460,14 @@ menu.refresh:
   fr: "Actualiser"
   ko: "새로 고침"
 menu.copy_path:
-  en: Copy path
+  en: Copy as path
   zh-TW: 複製路徑
   zh-CN: 复制路径
   de: Pfad kopieren
   es: Copiar ruta
   pt-BR: Copiar caminho
   ja: パスのコピー
-  ru: "Копировать путь"
+  ru: "Копировать как путь"
   fr: "Copier le chemin"
   ko: "경로 복사"
 menu.open_in_explorer:
@@ -547,6 +547,9 @@ menu.extract_each:
   ru: "Извлечь каждый в отдельную папку"
   fr: "Extraire chacun dans son propre dossier"
   ko: "각각 별도의 폴더에 압축 풀기"
+menu.extract_to_folder:
+  en: Extract to folder
+  ru: "Извлечь в папку"
 menu.extract_here:
   en: Extract here
   zh-TW: 解壓縮到此處

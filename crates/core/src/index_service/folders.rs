@@ -244,6 +244,24 @@ impl IndexService {
         dir: &Path,
         cancel: &AtomicBool,
     ) -> Option<Vec<(String, crate::dirsize::DirSize)>> {
+        self.collect_child_dir_sizes(dir, cancel, true)
+    }
+
+    /// Returns only totals the live index can supply without a filesystem walk.
+    pub fn ready_child_dir_sizes(
+        &self,
+        dir: &Path,
+        cancel: &AtomicBool,
+    ) -> Option<Vec<(String, crate::dirsize::DirSize)>> {
+        self.collect_child_dir_sizes(dir, cancel, false)
+    }
+
+    fn collect_child_dir_sizes(
+        &self,
+        dir: &Path,
+        cancel: &AtomicBool,
+        walk_missing: bool,
+    ) -> Option<Vec<(String, crate::dirsize::DirSize)>> {
         let shared = &self.shared;
         let root = shared
             .opts
@@ -274,6 +292,9 @@ impl IndexService {
                         None => walk.push(path),
                     }
                 }
+            }
+            if !walk_missing && !walk.is_empty() {
+                continue;
             }
             for path in &walk {
                 if cancel.load(Ordering::Relaxed) {

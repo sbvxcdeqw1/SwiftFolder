@@ -209,6 +209,7 @@ pub(crate) fn open_explorer_window(
         let pinned = (store.loaded
             && first_window
             && bench.is_none()
+            && store.settings.tab_layout != settings::TabLayout::Hidden
             && start != settings::StartLocation::LastSession)
             .then(|| store.settings.last_pinned_tabs())
             .filter(|s| !s.tabs.is_empty());
@@ -226,7 +227,8 @@ pub(crate) fn open_explorer_window(
             pinned,
             place,
             store.settings.window.clone(),
-            store.settings.single_window,
+            store.settings.single_window
+                && store.settings.tab_layout != settings::TabLayout::Hidden,
             store.loaded,
         )
     };
@@ -371,7 +373,7 @@ fn open_workspace_window(
             // The title bar is drawn by us (the frame's top bar); the system keeps only the border
             // and snap layouts.
             titlebar: Some(TitlebarOptions {
-                title: Some("Arke".into()),
+                title: Some(crate::brand::NAME.into()),
                 appears_transparent: true,
                 ..Default::default()
             }),

@@ -142,22 +142,21 @@ fn start_menu_programs(appdata: &std::path::Path) -> PathBuf {
 pub(crate) fn autostart_shortcut(appdata: &std::path::Path) -> PathBuf {
     start_menu_programs(appdata)
         .join("Startup")
-        .join("Arke.lnk")
+        .join("SwiftFolder.lnk")
 }
 
 /// Path of Arke's Start menu shortcut.
 pub(crate) fn start_menu_shortcut(appdata: &std::path::Path) -> PathBuf {
-    start_menu_programs(appdata).join("Arke.lnk")
+    start_menu_programs(appdata).join("SwiftFolder.lnk")
 }
 
 fn appdata() -> Result<PathBuf, ShellError> {
     crate::paths::roaming_root().ok_or(ShellError::MissingEnv("APPDATA"))
 }
 
-/// Creates or removes the Startup folder shortcut. It points at this exe with `--background`
-/// (stay resident without a window). Just a file in the profile, no registry. Background thread.
+/// Creates or removes the Startup folder shortcut to open a window at sign-in.
 fn set_autostart(on: bool) -> Result<(), ShellError> {
-    set_shortcut(&autostart_shortcut(&appdata()?), on, "--background")
+    set_shortcut(&autostart_shortcut(&appdata()?), on, "")
 }
 
 /// Creates or removes the Start menu shortcut to this exe. Rewritten on every start while on, so
@@ -1771,41 +1770,25 @@ impl Shell for WinShell {
     }
 
     fn open_terminal(&self, dir: &Path) -> Result<(), ShellError> {
-        use std::os::windows::process::CommandExt;
-        // Console programs get their own window (debug builds of Arke have a console).
-        const CREATE_NEW_CONSOLE: u32 = 0x0000_0010;
+        use windows::Win32::Foundation::ERROR_CANCELLED;
+        use windows::Win32::System::SystemInformation::GetSystemDirectoryW;
         debug_assert!(
             !arke_core::fs::is_ui_thread(),
             "open_terminal must not run on the UI thread"
         );
-        // wt.exe is an app execution alias; `;` is its command separator and must be escaped.
-        let escaped = dir.to_string_lossy().replace(';', "\\;");
-        let wt = std::process::Command::new("wt.exe")
-            .arg("-d")
-            .arg(&escaped)
-            .spawn();
-        let Err(err) = wt else {
-            return Ok(());
-        };
-        // The alias can be off in Settings with the app still there (#1094).
-        let args = terminal_folder(dir);
-        if TERMINAL_APPS
-            .iter()
-            .any(|app| packaged::activate(app, &args).is_ok())
-        {
-            log::info!("wt.exe didn't start ({err}); opened Windows Terminal by its app ID");
-            return Ok(());
+        // Resolve the executable from Windows' system directory before asking for elevation.
+        let mut system = [0; 260];
+        // SAFETY: system is a writable UTF-16 buffer.
+        let len = unsafe { GetSystemDirectoryW(Some(&mut system)) } as usize;
+        if len == 0 || len >= system.len() {
+            return Err(std::io::Error::last_os_error().into());
         }
-        let console = |program: &str| {
-            std::process::Command::new(program)
-                .arg("-NoExit")
-                .current_dir(dir)
-                .creation_flags(CREATE_NEW_CONSOLE)
-                .spawn()
-        };
-        log::info!("no Windows Terminal ({err}): opening PowerShell");
-        console("pwsh.exe").or_else(|_| console("powershell.exe"))?;
-        Ok(())
+        let program = PathBuf::from(os_string_from_wide(&system[..len]))
+            .join(r"WindowsPowerShell\v1.0\powershell.exe");
+        match shell_execute_verb(program.as_os_str(), "-NoProfile", dir, Some("runas")) {
+            Err(error) if error.code() == ERROR_CANCELLED.to_hresult() => Ok(()),
+            result => Ok(result?),
+        }
     }
 
     fn run_in(&self, command_line: &str, dir: &Path) -> Result<(), ShellError> {
@@ -2662,7 +2645,7 @@ mod tests {
     #[test]
     fn arke_temp_copies_are_not_recorded_as_recent() {
         let temp = Path::new(r"C:\Users\u\AppData\Local\Temp");
-        assert!(in_arke_temp(&temp.join(r"Arke\remote\h\a.txt"), temp));
+        assert!(in_arke_temp(&temp.join(r"SwiftFolder\remote\h\a.txt"), temp));
         assert!(in_arke_temp(&temp.join(r"ARKE\Remote\a.txt"), temp));
         assert!(in_arke_temp(&temp.join(r"Arke drops\1\a.txt"), temp));
         assert!(!in_arke_temp(&temp.join("a.txt"), temp));
@@ -2864,13 +2847,31 @@ fn set_default_app_dialog(
 
 /// Starts `program` in `dir` via ShellExecuteEx, which resolves PATH and app execution aliases.
 fn shell_execute(program: &str, args: &str, dir: &Path) -> Result<(), ShellError> {
+    Ok(shell_execute_verb(
+        std::ffi::OsStr::new(program),
+        args,
+        dir,
+        None,
+    )?)
+}
+
+fn shell_execute_verb(
+    program: &std::ffi::OsStr,
+    args: &str,
+    dir: &Path,
+    verb: Option<&str>,
+) -> windows::core::Result<()> {
     let file = wide(program);
     let params = wide(args);
     let directory = wide(dir.as_os_str());
+    let verb = verb.map(wide);
     let mut info = SHELLEXECUTEINFOW {
         cbSize: size_of::<SHELLEXECUTEINFOW>() as u32,
         // No Windows error dialog for a missing program; Arke reports it itself.
         fMask: SEE_MASK_NOASYNC | windows::Win32::UI::Shell::SEE_MASK_FLAG_NO_UI,
+        lpVerb: verb
+            .as_ref()
+            .map_or(PCWSTR::null(), |verb| PCWSTR(verb.as_ptr())),
         lpFile: PCWSTR(file.as_ptr()),
         lpParameters: PCWSTR(params.as_ptr()),
         lpDirectory: PCWSTR(directory.as_ptr()),
@@ -2878,7 +2879,7 @@ fn shell_execute(program: &str, args: &str, dir: &Path) -> Result<(), ShellError
         ..Default::default()
     };
     // SAFETY: the string pointers in info are valid for the call.
-    Ok(unsafe { ShellExecuteExW(&raw mut info) }?)
+    unsafe { ShellExecuteExW(&raw mut info) }
 }
 
 /// For PowerShell or cmd, builds Windows Terminal arguments (`-d "dir" powershell ...`); `None`
@@ -2896,12 +2897,6 @@ fn through_terminal(program: &str, args: &str, dir: &Path) -> Option<String> {
     }
     Some(out)
 }
-
-/// Windows Terminal and its Preview, by app ID.
-const TERMINAL_APPS: [&str; 2] = [
-    "Microsoft.WindowsTerminal_8wekyb3d8bbwe!App",
-    "Microsoft.WindowsTerminalPreview_8wekyb3d8bbwe!App",
-];
 
 /// Windows Terminal's argument to start in `dir` (`-d "dir"`). A trailing backslash (`C:\`) is
 /// doubled: alone it would escape the closing quote.

@@ -66,9 +66,10 @@ pub(super) fn keep_running(p: &Page<'_>, cx: &mut Context<SettingsPanel>) -> Any
 }
 
 /// Where a new window opens.
-pub(super) fn start_options() -> [(StartLocation, Cow<'static, str>); 4] {
+pub(super) fn start_options() -> [(StartLocation, Cow<'static, str>); 5] {
     [
         (StartLocation::HomePage, t!("home.title")),
+        (StartLocation::ThisPc, t!("sidebar.this_pc")),
         (StartLocation::Home, t!("settings.start_home")),
         (StartLocation::LastFolder, t!("settings.start_last")),
         (StartLocation::LastSession, t!("settings.start_session")),
@@ -114,6 +115,7 @@ pub(super) fn takeover(p: &Page<'_>, cx: &mut Context<SettingsPanel>) -> AnyElem
             st.open_folders_in_arke = !st.open_folders_in_arke;
             if st.open_folders_in_arke {
                 st.keep_running = true;
+                st.win_e_opens_arke = true;
             }
         }),
     );

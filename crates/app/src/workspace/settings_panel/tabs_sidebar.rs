@@ -15,11 +15,11 @@ use super::{Page, SettingsPanel};
 use crate::assets::Icon;
 use crate::settings::{LastTabAction, NewTabAction, TabLayout};
 
-/// Side or top.
-pub(super) fn tab_layout_options() -> [(TabLayout, Cow<'static, str>); 2] {
+pub(super) fn tab_layout_options() -> [(TabLayout, Cow<'static, str>); 3] {
     [
         (TabLayout::Vertical, t!("settings.tabs_side")),
         (TabLayout::Horizontal, t!("settings.tabs_top")),
+        (TabLayout::Hidden, t!("settings.tabs_hidden")),
     ]
 }
 
@@ -115,6 +115,17 @@ pub(super) fn sidebar_follow(p: &Page<'_>, _: &mut Context<SettingsPanel>) -> An
         None,
         switch("sidebar-follow", p.s.sidebar_follow, |st| {
             st.sidebar_follow = !st.sidebar_follow;
+        }),
+    )
+}
+
+pub(super) fn hide_phones(p: &Page<'_>, _: &mut Context<SettingsPanel>) -> AnyElement {
+    card(
+        Icon::Phone,
+        t!("settings.hide_phones"),
+        None,
+        switch("hide-phones", p.s.hide_phones, |st| {
+            st.hide_phones = !st.hide_phones;
         }),
     )
 }

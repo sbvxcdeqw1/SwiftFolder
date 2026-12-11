@@ -179,6 +179,8 @@ pub(crate) enum TabLayout {
     Vertical,
     /// Tabs on top (browsers, Windows 11 Explorer).
     Horizontal,
+    /// One visible folder per window, with the tab controls hidden.
+    Hidden,
 }
 
 /// Where the navigation group (back, forward, refresh, edit layout) is drawn (#707). Not in the
@@ -365,6 +367,8 @@ pub(crate) enum StartLocation {
     LastSession,
     /// Home page (recent files, drives, network locations).
     HomePage,
+    /// Drives and connected devices.
+    ThisPc,
 }
 
 /// A saved tab: the folder of each of its one or two panes.
@@ -852,6 +856,8 @@ pub(crate) struct Settings {
     pub(crate) quick_access_seen: Option<Vec<PathBuf>>,
     /// Recycle Bin row at the end of the pinned list.
     pub(crate) recycle_pinned: bool,
+    /// Hide connected phones from the sidebar and This PC.
+    pub(crate) hide_phones: bool,
     /// Recent folders, newest first (for Ctrl+T).
     pub(crate) recent: Vec<PathBuf>,
     pub(crate) tab_layout: TabLayout,
@@ -1182,6 +1188,8 @@ pub(crate) struct Settings {
     pub(crate) other: serde_json::Map<String, serde_json::Value>,
 }
 
+pub(crate) const DEFAULT_NAV_PANE: [&str; 3] = ["back", "forward", "refresh"];
+
 impl Default for Settings {
     #[expect(clippy::too_many_lines, reason = "one line per setting")]
     fn default() -> Self {
@@ -1191,9 +1199,10 @@ impl Default for Settings {
             favorites: None,
             quick_access_seen: None,
             recycle_pinned: true,
+            hide_phones: false,
             recent: Vec::new(),
-            tab_layout: TabLayout::default(),
-            tab_strip_place: TabStripPlace::default(),
+            tab_layout: TabLayout::Hidden,
+            tab_strip_place: TabStripPlace::TitleBar,
             one_tab_per_folder: true,
             new_tab: NewTabAction::default(),
             last_tab: LastTabAction::default(),
@@ -1217,10 +1226,10 @@ impl Default for Settings {
             place_names: crate::place_names::Names::new(),
             favorite_names: crate::place_names::Names::new(),
             theme: ThemeMode::default(),
-            accent: Accent::default(),
+            accent: Accent::Windows,
             tint: Tint::default(),
             material: Material::default(),
-            dark_shade: DarkShade::default(),
+            dark_shade: DarkShade::Gray,
             sidebar_collapsed: false,
             sidebar_peek: false,
             sidebar_follow: false,
@@ -1231,7 +1240,7 @@ impl Default for Settings {
             pane_bar_hidden: Vec::new(),
             nav_hidden: Vec::new(),
             nav_sidebar_top: Vec::new(),
-            nav_pane_bar: Vec::new(),
+            nav_pane_bar: DEFAULT_NAV_PANE.map(str::to_owned).into(),
             layout_tip_seen: false,
             font: String::new(),
             background_image: None,
@@ -1253,7 +1262,7 @@ impl Default for Settings {
             keep_running: true,
             open_folders_in_arke: false,
             win_e_opens_arke: false,
-            single_window: true,
+            single_window: false,
             nav_scope: NavScope::AcrossTabs,
             swipe_nav: true,
             fast_recycle: true,
@@ -1303,7 +1312,7 @@ impl Default for Settings {
             shortcuts: std::collections::BTreeMap::new(),
             recent_commands: Vec::new(),
             update_channel_choice: None,
-            update_auto: true,
+            update_auto: false,
             update_checked: None,
             update_dismissed: None,
             update_route: String::new(),
@@ -2518,7 +2527,7 @@ mod tests {
         .unwrap();
         assert!(!off.single_window);
         let default = parse_settings(b"{}", Path::new("settings.json")).unwrap();
-        assert!(default.single_window);
+        assert!(!default.single_window);
         // The old key isn't written back.
         let json = serde_json::to_string(&off).unwrap();
         assert!(!json.contains("open_external_in_tab"), "{json}");
@@ -2978,7 +2987,7 @@ mod tests {
         std::fs::write(&path, br#"{"pinned":["D:\\x"]}"#).unwrap();
         let old = load(&path).unwrap();
         assert_eq!(old.pinned, [PathBuf::from(r"D:\x")]);
-        assert_eq!(old.tab_layout, TabLayout::Vertical);
+        assert_eq!(old.tab_layout, TabLayout::Hidden);
         assert!(
             old.show_extensions
                 && old.show_thumbnails

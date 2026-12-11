@@ -778,7 +778,12 @@ impl Workspace {
     /// Tabs are on top (setting).
     fn horizontal_tabs(cx: &App) -> bool {
         cx.try_global::<crate::settings::GlobalSettings>()
-            .is_some_and(|g| g.0.read(cx).settings.tab_layout == TabLayout::Horizontal)
+            .is_some_and(|g| g.0.read(cx).settings.tab_layout != TabLayout::Vertical)
+    }
+
+    pub(crate) fn tabs_hidden(cx: &App) -> bool {
+        cx.try_global::<crate::settings::GlobalSettings>()
+            .is_none_or(|g| g.0.read(cx).settings.tab_layout == TabLayout::Hidden)
     }
 }
 

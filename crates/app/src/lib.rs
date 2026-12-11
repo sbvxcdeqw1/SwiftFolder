@@ -167,7 +167,7 @@ use crate::follow_settings::{
 };
 use crate::instance::{OpenRequest, Page, Request};
 use crate::open_request::{
-    bring_forward_to_search, open_target, search_computer, shell_window, unix_ms_now,
+    bring_forward_to_search, open_many, open_target, search_computer, shell_window, unix_ms_now,
 };
 use crate::platform::SystemShell;
 use crate::resident_service::{HandOff, hand_off, quit_with_last_window, start_resident_service};
@@ -222,7 +222,9 @@ pub fn run() -> std::process::ExitCode {
     let mut args = parse_args();
     // As the folder handler the shell hands over every folder, virtual ones included: what Arke
     // can't show goes to Explorer right away, before anything is initialized.
-    if let Some(target) = args.path.as_deref().and_then(Path::to_str) {
+    if args.additional_paths.is_empty()
+        && let Some(target) = args.path.as_deref().and_then(Path::to_str)
+    {
         match arke_core::takeover::route_argument(target) {
             arke_core::takeover::Route::Explorer(target) => {
                 hand_to_explorer(&target);
@@ -314,11 +316,20 @@ fn app_main(mut args: Args) {
     // Relative paths resolve against the launching process's cwd, so make them absolute before
     // handing off. std::path::absolute is string handling only (GetFullPathNameW) and never touches
     // the filesystem.
-    if let Some(path) = &args.path
-        && let Ok(abs) = std::path::absolute(path)
-    {
-        args.path = Some(abs);
+    for path in args.path.iter_mut().chain(&mut args.additional_paths) {
+        if !arke_core::remote::is_remote(path)
+            && let Ok(abs) = std::path::absolute(&*path)
+        {
+            *path = abs;
+        }
     }
+    let batch = (!args.additional_paths.is_empty() && args.bench.is_none()).then(|| {
+        args.path
+            .iter()
+            .cloned()
+            .chain(std::mem::take(&mut args.additional_paths))
+            .collect::<Vec<_>>()
+    });
 
     // `arke --quit` (the installer before it replaces the exe): returns once the resident Arke is
     // gone, so its files are free.
@@ -368,7 +379,11 @@ fn app_main(mut args: Args) {
         crashlog::flush(Duration::from_millis(200));
         return;
     }
-    let linger = shell_window(&args);
+    let linger = if batch.is_none() {
+        shell_window(&args)
+    } else {
+        None
+    };
     let listener = if args.background || args.embedding {
         // Background launch: if a resident process exists we're not needed; otherwise become
         // resident without a window. Started by COM, the folders come through the class.
@@ -387,6 +402,8 @@ fn app_main(mut args: Args) {
             Request::Quit
         } else if let Some(text) = &args.search {
             Request::Search(text.clone())
+        } else if let Some(paths) = &batch {
+            Request::OpenMany(paths.clone())
         } else {
             Request::Open(OpenRequest {
                 path: args.path.clone(),
@@ -606,6 +623,8 @@ fn app_main(mut args: Args) {
             true
         } else if let Some(page) = start_page {
             open_target(cx, &services, page.target(), &[], None)
+        } else if let Some(paths) = batch.filter(|_| start_search.is_none()) {
+            open_many(cx, &services, paths, started_at)
         } else {
             open_explorer(cx, &services, start_path, bench, started_at)
         };

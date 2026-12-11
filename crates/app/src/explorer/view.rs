@@ -311,16 +311,24 @@ impl Render for Explorer {
                     .flex_col()
                     .flex_1()
                     .min_h_0()
-                    .mr(self.paper_margin_right())
-                    .mb(theme::paper_gap())
-                    .rounded(theme::r_paper())
                     .bg(theme::paper())
-                    .shadow(theme::elev_2())
+                    .when(self.pane.split, |paper| {
+                        paper
+                            .mr(self.paper_margin_right())
+                            .mb(theme::paper_gap())
+                            .rounded(theme::r_paper())
+                            .shadow(theme::elev_2())
+                    })
+                    .when(!self.pane.split && !theme::sidebar_gone(), |paper| {
+                        paper.border_l_1().border_color(theme::line())
+                    })
                     .children(backdrop_layer())
                     // Split view: the active side's paper is faintly tinted too, under its rows,
                     // beside its accent edge (D779).
                     .children((self.pane.split && self.pane.active).then(active_tint))
-                    .child(self.render_pane_bar(window, cx))
+                    .when(!self.display.tabs_hidden || self.pane.split || crate::layout::marks::on(), |paper| {
+                        paper.child(self.render_pane_bar(window, cx))
+                    })
                     .child(
                         div()
                             .flex()

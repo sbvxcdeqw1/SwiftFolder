@@ -224,6 +224,7 @@ pub(crate) struct DraggedPin {
 pub(super) struct SidebarProps {
     /// Home is showing: a place being renamed is renamed there, not in the sidebar.
     pub(super) home_open: bool,
+    pub(super) shared_header: bool,
     /// The Recycle Bin is showing in the active tab: its row is marked like the current folder.
     pub(super) recycle_open: bool,
     /// Settings is showing in the active tab: its button is marked, and clicking it closes it.
@@ -770,6 +771,9 @@ pub(super) fn location_name(loc: &arke_core::Location) -> String {
         arke_core::Location::Page(arke_core::NavPage::Home) => {
             rust_i18n::t!("home.title").into_owned()
         }
+        arke_core::Location::Page(arke_core::NavPage::ThisPc) => {
+            rust_i18n::t!("sidebar.this_pc").into_owned()
+        }
         arke_core::Location::Page(arke_core::NavPage::RecycleBin) => {
             rust_i18n::t!("recycle.title").into_owned()
         }
@@ -939,6 +943,7 @@ impl Workspace {
         };
         SidebarProps {
             home_open: self.home_open(),
+            shared_header: self.shared_header(cx),
             recycle_open: self.recycle_open(),
             settings_open: self.settings_open(),
             whats_new_open: self.whats_new_open(),
@@ -983,13 +988,18 @@ impl Sidebar {
     /// icons was (its right edge starting at the column's) while it fades in; it is in place and
     /// takes clicks from the first frame.
     fn render_full_sidebar(&self, window: &Window, cx: &mut Context<Self>) -> Div {
+        let tree_navigation = Workspace::tabs_hidden(cx) && !crate::layout::marks::on();
         let body = div()
             .flex_1()
             .min_h_0()
             .w_full()
             .flex()
             .flex_col()
-            .children(self.render_brand_row(cx))
+            .when(tree_navigation && !self.props.shared_header, |body| {
+                body.child(super::drag_area_of("sidebar-caption", self.workspace.clone())
+                    .h(theme::h_bar()).flex_none())
+            })
+            .when(!tree_navigation, |body| body.children(self.render_brand_row(cx)))
             // Above the places while it is the first section (R-10); among them otherwise.
             .children(
                 Self::home_sticky(cx)
@@ -997,7 +1007,7 @@ impl Sidebar {
                     .flatten(),
             )
             .child(self.render_places_and_tabs(cx))
-            .child(self.render_sidebar_footer(cx));
+            .when(!tree_navigation, |body| body.child(self.render_sidebar_footer(cx)));
         self.expand_cue.slide(
             body,
             window,

@@ -665,10 +665,10 @@ mod access_tests {
         use MenuCommand as C;
         let label = t!("menu.open_terminal", locale = "en");
         let access = access_in("en", "terminal", &label, None).expect("a letter");
-        assert_eq!(access.key, 'T');
+        assert!(access.key.eq_ignore_ascii_case(&'t'));
         let entries = [
             keyed("Cut", 't', C::Cut),
-            keyed("Open in Terminal", 't', C::OpenTerminal),
+            keyed(&label, 't', C::OpenTerminal),
         ];
         // The first T lights one, the next moves to the other, and a third wraps.
         assert_eq!(access_hit(&entries, None, 't'), AccessHit::Move(0));

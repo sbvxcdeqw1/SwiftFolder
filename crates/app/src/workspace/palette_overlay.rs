@@ -20,6 +20,10 @@ impl Workspace {
         window: &mut Window,
         cx: &mut Context<Self>,
     ) {
+        if Self::tabs_hidden(cx) {
+            self.new_window(&super::NewWindow, window, cx);
+            return;
+        }
         match SettingsStore::global(cx).read(cx).settings.new_tab {
             NewTabAction::GoToFolder => self.show_palette(false, window, cx),
             NewTabAction::Home => self.open_home_tab(window, cx),

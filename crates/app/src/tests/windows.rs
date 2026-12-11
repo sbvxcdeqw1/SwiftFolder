@@ -131,6 +131,61 @@ fn window_on(cx: &mut TestAppContext, first: &str) -> gpui::WindowHandle<Workspa
         .unwrap_or_else(|| panic!("no window on {first}"))
 }
 
+#[gpui::test]
+fn a_folder_batch_opens_separate_windows_even_in_single_window_mode(cx: &mut TestAppContext) {
+    no_window_yet(cx);
+    settings(cx, |s| s.single_window = true);
+    let services = services(&fake_fs());
+    cx.update(|cx| {
+        assert!(crate::open_request::open_many(
+            cx,
+            &services,
+            vec![p(r"C:\a"), p(r"C:\b")],
+            std::time::Instant::now(),
+        ));
+    });
+    settle(cx);
+    assert_eq!(workspaces(cx).len(), 2);
+    for path in [r"C:\a", r"C:\b"] {
+        let window = window_on(cx, path);
+        assert_eq!(tabs_of(window, cx), [Some(p(path))]);
+    }
+}
+
+#[gpui::test]
+fn this_pc_can_start_a_window_and_is_distinct_from_home(cx: &mut TestAppContext) {
+    no_window_yet(cx);
+    settings(cx, |s| {
+        s.tab_layout = crate::settings::TabLayout::Hidden;
+        s.start_location = StartLocation::ThisPc;
+    });
+    let services = services(&fake_fs());
+    assert!(cx.update(|cx| crate::app_windows::open_explorer(
+        cx,
+        &services,
+        None,
+        None,
+        Instant::now()
+    )));
+    settle(cx);
+    let window = workspaces(cx)[0];
+    let page = |cx: &mut TestAppContext| {
+        cx.update(|cx| window.read(cx).unwrap().active_view().read(cx).page())
+    };
+    assert_eq!(page(cx), Some(arke_core::NavPage::ThisPc));
+    let mut visual = VisualTestContext::from_window(window.into(), cx);
+    visual.simulate_resize(gpui::size(gpui::px(1200.), gpui::px(800.)));
+    visual.run_until_parked();
+    let home = visual.debug_bounds("open-home").unwrap().center();
+    visual.simulate_click(home, gpui::Modifiers::none());
+    visual.run_until_parked();
+    assert_eq!(page(&mut visual.cx), Some(arke_core::NavPage::Home));
+    let this_pc = visual.debug_bounds("this-pc-header").unwrap().center();
+    visual.simulate_click(this_pc, gpui::Modifiers::none());
+    visual.run_until_parked();
+    assert_eq!(page(&mut visual.cx), Some(arke_core::NavPage::ThisPc));
+}
+
 fn last_active(cx: &mut TestAppContext) -> Option<gpui::AnyWindowHandle> {
     cx.update(|cx| {
         cx.try_global::<crate::workspace::LastActiveWindow>()
@@ -142,6 +197,7 @@ fn last_active(cx: &mut TestAppContext) -> Option<gpui::AnyWindowHandle> {
 /// `C:\c`.
 fn two_saved_windows(cx: &mut TestAppContext, single_window: bool) {
     settings(cx, |s| {
+        s.tab_layout = crate::settings::TabLayout::Horizontal;
         s.start_location = StartLocation::LastSession;
         s.single_window = single_window;
         s.session_windows = vec![
@@ -182,7 +238,10 @@ fn single_window_mode_opens_what_comes_from_outside_as_tabs(cx: &mut TestAppCont
     let first = ws.update(vcx, |ws, _| ws.active_view().clone());
     wait_until(vcx, &first, "a", loaded(r"C:\a"));
     let cx = &mut vcx.cx;
-    settings(cx, |s| s.start_location = StartLocation::HomePage);
+    settings(cx, |s| {
+        s.start_location = StartLocation::HomePage;
+        s.single_window = true;
+    });
     let services = services(&fs);
     let window = workspaces(cx)[0];
 
@@ -911,6 +970,7 @@ fn a_tab_pinned_then_closed_with_the_window_comes_back(cx: &mut TestAppContext) 
     let fs = fake_fs();
     no_window_yet(cx);
     settings(cx, |s| {
+        s.tab_layout = crate::settings::TabLayout::Horizontal;
         s.start_location = StartLocation::LastFolder;
         s.single_window = true;
     });
@@ -1034,6 +1094,7 @@ fn pinned_tabs_come_back_around_a_folder_asked_for(cx: &mut TestAppContext) {
     let fs = fake_fs();
     no_window_yet(cx);
     settings(cx, |s| {
+        s.tab_layout = crate::settings::TabLayout::Horizontal;
         s.start_location = StartLocation::Home;
         s.session_windows = vec![saved_window_with_pins(
             &[r"C:\a", r"C:\b", r"C:\c"],

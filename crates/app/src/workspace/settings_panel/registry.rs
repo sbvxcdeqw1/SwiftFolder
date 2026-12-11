@@ -1000,6 +1000,14 @@ pub(super) static ROWS: &[Row] = &[
     )
     .words(&["this pc", "tree"])
     .holds(on_off!(sidebar_follow)),
+    Row::new(
+        (P::SidebarHome, G::Sidebar, 30),
+        "hide-phones",
+        "settings.hide_phones",
+        tabs_sidebar::hide_phones,
+    )
+    .words(&["phone", "mtp", "this pc"])
+    .holds(on_off!(hide_phones)),
     // The sections shown and their order are arranged in the sidebar itself (`layout.rs`,
     // R-10): hidden ones come back from its menus, and "Reset all" keeps them as the user's own.
     Row::new(

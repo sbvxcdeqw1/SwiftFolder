@@ -678,7 +678,9 @@ pub(crate) fn hidden_items(area: Area, s: &Settings) -> Vec<Item> {
 pub(crate) fn is_builtin(area: Area, s: &Settings) -> bool {
     match area {
         Area::Nav => {
-            s.nav_hidden.is_empty() && s.nav_sidebar_top.is_empty() && s.nav_pane_bar.is_empty()
+            s.nav_hidden.is_empty()
+                && s.nav_sidebar_top.is_empty()
+                && s.nav_pane_bar == crate::settings::DEFAULT_NAV_PANE
         }
         Area::PaneBar => s.pane_bar_order.is_empty() && s.pane_bar_hidden.is_empty(),
         Area::Sidebar => s.sidebar_order.is_empty() && s.hidden_sections.is_empty(),
@@ -722,15 +724,7 @@ impl Saved {
 /// Returns what it was, for Undo.
 pub(crate) fn reset(s: &mut Settings, area: Area) -> Saved {
     let saved = save(s, area);
-    // An empty arrangement of the area, put in its place, is the built-in one.
-    Saved {
-        area,
-        order: Vec::new(),
-        pane: Vec::new(),
-        hidden: Vec::new(),
-        sections: Vec::new(),
-    }
-    .restore(s);
+    save(&Settings::default(), area).restore(s);
     saved
 }
 
@@ -1136,12 +1130,14 @@ mod tests {
     }
 
     /// Each of the navigation group's buttons goes on its own, to either place, before another
-    /// or at the end, and moves among those beside it; all back in the sidebar's top row as built
-    /// stores nothing. Hidden, a button keeps its place but isn't drawn (but by the editor). A
-    /// reset of the group puts all four back; unknown keys are skipped.
+    /// or at the end, and moves among those beside it. Hidden, a button keeps its place.
+    /// A reset restores the default toolbar; unknown keys are skipped.
     #[test]
     fn each_navigation_button_goes_on_its_own() {
-        let mut s = Settings::default();
+        let mut s = Settings {
+            nav_pane_bar: Vec::new(),
+            ..Settings::default()
+        };
         let all = [Item::Back, Item::Forward, Item::Refresh, Item::EditLayout];
         assert_eq!(nav_at(NavPlace::SidebarTop, &s), all);
         assert!(move_nav(&mut s, Item::Refresh, NavPlace::PaneBar, None));
@@ -1185,13 +1181,17 @@ mod tests {
         assert!(!is_builtin(Area::Nav, &s));
         let saved = reset(&mut s, Area::Nav);
         assert!(is_builtin(Area::Nav, &s));
-        assert_eq!(nav_at(NavPlace::SidebarTop, &s), all);
+        assert_eq!(nav_at(NavPlace::SidebarTop, &s), [Item::EditLayout]);
+        assert_eq!(
+            nav_at(NavPlace::PaneBar, &s),
+            [Item::Back, Item::Forward, Item::Refresh]
+        );
         saved.restore(&mut s);
         assert_eq!(
             nav_at(NavPlace::PaneBar, &s),
             [Item::Refresh, Item::Forward]
         );
-        // All back where built: nothing stored.
+        // Moving all four to the sidebar also works.
         move_nav(
             &mut s,
             Item::Refresh,
@@ -1233,7 +1233,7 @@ mod tests {
         assert!(!is_all_builtin(&s));
         let saved = reset_all(&mut s);
         assert!(is_all_builtin(&s));
-        assert_eq!(nav_item_place(Item::Back, &s), NavPlace::SidebarTop);
+        assert_eq!(nav_item_place(Item::Back, &s), NavPlace::PaneBar);
         saved.restore(&mut s);
         assert_eq!(s, before);
     }
@@ -1265,8 +1265,8 @@ mod tests {
         assert!(s.nav_hidden.is_empty());
         assert_eq!(
             nav_item_place(Item::Back, &s),
-            NavPlace::SidebarTop,
-            "all four back"
+            NavPlace::PaneBar,
+            "Back returns to the address row"
         );
         saved.restore(&mut s);
         sidebar.restore(&mut s);

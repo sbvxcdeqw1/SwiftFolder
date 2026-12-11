@@ -73,6 +73,8 @@ pub(crate) enum PreviewEvent {
     },
     /// Open with: the system's app chooser for `path`.
     OpenWith(PathBuf),
+    /// Extract the archive into a new folder or the current folder.
+    Extract { path: PathBuf, here: bool },
     /// Copy the item's path.
     CopyPath { path: PathBuf, is_dir: bool },
     /// The item's Properties.
@@ -1056,6 +1058,9 @@ impl PreviewPane {
         scroll: &gpui::ScrollHandle,
     ) -> AnyElement {
         let scale = zoom.unwrap_or(1.);
+        let details = zoom.is_some();
+        let size_w = theme::s_24() * 4. * scale;
+        let type_w = theme::s_24() * 5. * scale;
         let rows: Vec<AnyElement> = listing
             .items
             .iter()
@@ -1065,17 +1070,17 @@ impl PreviewPane {
                     Some((dir, name)) => (Some(format!("{dir}/")), name.to_owned()),
                     None => (None, item.path.clone()),
                 };
-                let kind = if item.is_dir {
-                    FileKind::Folder
-                } else {
-                    file_kind(&Entry::new(
-                        name.as_str(),
-                        arke_core::EntryKind::File,
-                        item.size,
-                        None,
-                        0,
-                    ))
-                };
+                let entry = Entry::new(
+                    name.as_str(),
+                    if item.is_dir {
+                        arke_core::EntryKind::Dir
+                    } else {
+                        arke_core::EntryKind::File
+                    },
+                    item.size,
+                    None,
+                    0,
+                );
                 div()
                     .id(("archive-row", ix))
                     .h((theme::s_24() + theme::s_4()) * scale)
@@ -1084,7 +1089,7 @@ impl PreviewPane {
                     .flex_none()
                     .items_center()
                     .gap(theme::s_8())
-                    .child(kind_icon(kind, theme::icon() * scale))
+                    .child(kind_icon(file_kind(&entry), theme::icon() * scale))
                     .child(
                         div()
                             .flex_1()
@@ -1103,13 +1108,28 @@ impl PreviewPane {
                             }))
                             .child(div().flex_none().child(name)),
                     )
-                    .when(!item.is_dir, |d| {
+                    .when(details || !item.is_dir, |d| {
                         d.child(
                             div()
+                                .when(details, |size| size.w(size_w).text_right())
                                 .flex_none()
                                 .text_size(theme::fs_12() * scale)
                                 .text_color(theme::text_subtle())
-                                .child(format_size(item.size)),
+                                .child(if item.is_dir {
+                                    String::new()
+                                } else {
+                                    format_size(item.size)
+                                }),
+                        )
+                    })
+                    .when(details, |d| {
+                        d.child(
+                            div()
+                                .flex_none()
+                                .w(type_w)
+                                .truncate()
+                                .text_size(theme::fs_12() * scale)
+                                .child(type_label(&entry)),
                         )
                     })
                     .into_any_element()
@@ -1125,6 +1145,30 @@ impl PreviewPane {
             .overflow_y_scroll()
             .track_scroll(scroll)
             .when_some(zoom, |d, zoom| d.text_size(theme::fs_14() * zoom))
+            .when(details, |d| {
+                d.child(
+                    div()
+                        .flex()
+                        .flex_none()
+                        .items_center()
+                        .h(theme::s_24() * scale)
+                        .px(theme::s_8())
+                        .gap(theme::s_8())
+                        .border_b_1()
+                        .border_color(theme::line())
+                        .text_color(theme::text_subtle())
+                        .text_size(theme::fs_12() * scale)
+                        .child(div().flex_1().min_w_0().child(t!("col.name")))
+                        .child(
+                            div()
+                                .flex_none()
+                                .w(size_w)
+                                .text_right()
+                                .child(t!("col.size")),
+                        )
+                        .child(div().flex_none().w(type_w).child(t!("col.type"))),
+                )
+            })
             .children(rows)
             .when(more > 0 || !listing.complete, |d| {
                 d.child(

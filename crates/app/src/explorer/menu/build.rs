@@ -549,8 +549,13 @@ impl Explorer {
             // Folder, Shortcut and the file types programs register, as in File Explorer (#735).
             let none = NewList::default();
             let new = new_rows(new_list.unwrap_or(&none));
-            let mut entries = vec![
-                Self::new_submenu(new),
+            let mut entries = vec![self.view_submenu()];
+            if !self.search.mode {
+                entries.push(self.sort_submenu());
+            }
+            entries.extend([
+                item(lab("refresh", t!("menu.refresh")), Some("F5"), C::Refresh),
+                MenuEntry::Separator,
                 item_if(
                     self.can_paste_here(),
                     lab("paste", t!("menu.paste")),
@@ -566,17 +571,6 @@ impl Explorer {
                     Some("Ctrl+Z"),
                     C::Undo,
                 ),
-                MenuEntry::Separator,
-                // Icon size, grouping and the other view switches are in the view options flyout.
-                self.view_submenu(),
-            ];
-            // Search results keep their own order (relevance, or their headers).
-            if !self.search.mode {
-                entries.push(self.sort_submenu());
-            }
-            entries.extend([
-                item(lab("refresh", t!("menu.refresh")), Some("F5"), C::Refresh),
-                MenuEntry::Separator,
                 item(lab("copy_path", t!("menu.copy_path")), None, C::CopyPath),
                 item(
                     lab("open_explorer", t!("menu.open_in_explorer")),
@@ -589,6 +583,7 @@ impl Explorer {
                     C::OpenTerminal,
                 ),
                 MenuEntry::Separator,
+                Self::new_submenu(new),
                 item(pin_label(pinned), None, C::TogglePin),
                 // The folder's own, as Alt+Enter with nothing selected; Windows' would open
                 // Explorer's dialog from "Show more options" otherwise.
@@ -605,8 +600,8 @@ impl Explorer {
             if let Some(label) = redo {
                 let at = entries
                     .iter()
-                    .position(|e| matches!(e, MenuEntry::Separator))
-                    .unwrap_or(entries.len());
+                    .position(|e| matches!(e, MenuEntry::Item(row) if row.command == C::Undo))
+                    .map_or(entries.len(), |at| at + 1);
                 entries.insert(at, item(lab("redo_op", label), Some("Ctrl+Y"), C::Redo));
             }
             return entries;
@@ -618,11 +613,13 @@ impl Explorer {
         let new_in = single && *is_dir && arke_core::net::bare_server(path).is_none();
         let mut entries = vec![item(lab("open", t!("menu.open")), Some("Enter"), C::Open)];
         if single && *is_dir {
-            entries.push(item(
-                lab("open_tab", t!("menu.open_in_new_tab")),
-                Some("Ctrl+Enter"),
-                C::OpenInNewTab,
-            ));
+            if !self.display.tabs_hidden {
+                entries.push(item(
+                    lab("open_tab", t!("menu.open_in_new_tab")),
+                    Some("Ctrl+Enter"),
+                    C::OpenInNewTab,
+                ));
+            }
             entries.push(MenuEntry::Separator);
             if new_in {
                 entries.push(Self::new_submenu(vec![

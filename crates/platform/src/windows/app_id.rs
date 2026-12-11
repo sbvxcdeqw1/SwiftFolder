@@ -39,11 +39,11 @@ use windows::core::PCWSTR;
 
 use crate::types::WindowRef;
 
-/// The installed copy's ID (the installer's shortcuts carry it too, `installer/arke.iss`).
-pub const INSTALLED: &str = "Koimsurai.Arke";
+/// The installed copy's ID, also used by the installer shortcuts.
+pub const INSTALLED: &str = "SwiftFolder.App";
 
 /// What a relaunch shows: Arke's name.
-const DISPLAY_NAME: &str = "Arke";
+const DISPLAY_NAME: &str = "SwiftFolder";
 
 /// The window properties Arke sets, the ID first.
 const KEYS: [PROPERTYKEY; 4] = [
@@ -547,14 +547,14 @@ mod tests {
     fn the_installed_copy_has_the_installers_id() {
         assert_eq!(
             for_exe(Path::new(r"C:\Program Files\Arke\arke.exe"), true),
-            "Koimsurai.Arke"
+            "SwiftFolder.App"
         );
     }
 
     #[test]
     fn another_copy_has_an_id_of_its_own_from_its_path() {
         let portable = for_exe(Path::new(r"D:\Tools\Arke\arke.exe"), false);
-        assert!(portable.starts_with("Koimsurai.Arke."), "{portable}");
+        assert!(portable.starts_with("SwiftFolder.App."), "{portable}");
         assert_ne!(portable, INSTALLED);
         assert_eq!(
             portable,

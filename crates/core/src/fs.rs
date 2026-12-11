@@ -154,17 +154,7 @@ pub trait Fs: Send + Sync + 'static {
     /// [`Fs::read_dir`]; the real file system skips building an [`Entry`] for each file.
     fn scan_sizes(&self, dir: &Path, each: &mut dyn FnMut(SizeItem)) -> io::Result<()> {
         for entry in self.read_dir(dir)? {
-            each(match entry {
-                Ok(e) => match e.kind {
-                    EntryKind::File => SizeItem::File(e.size),
-                    EntryKind::Dir => SizeItem::Dir {
-                        name: OsString::from(&*e.name),
-                        modified: e.modified,
-                    },
-                    EntryKind::Link { .. } => SizeItem::Link,
-                },
-                Err(_) => SizeItem::Unreadable,
-            });
+            each(entry.map_or(SizeItem::Unreadable, SizeItem::from));
         }
         Ok(())
     }
@@ -172,6 +162,19 @@ pub trait Fs: Send + Sync + 'static {
     /// watches one level, like [`Fs::watch`].
     fn watch_tree(&self, path: &Path, on_event: WatchCallback) -> io::Result<Box<dyn Send>> {
         self.watch(path, on_event)
+    }
+}
+
+impl From<Entry> for SizeItem {
+    fn from(entry: Entry) -> Self {
+        match entry.kind {
+            EntryKind::File => Self::File(entry.size),
+            EntryKind::Dir => Self::Dir {
+                name: OsString::from(&*entry.name),
+                modified: entry.modified,
+            },
+            EntryKind::Link { .. } => Self::Link,
+        }
     }
 }
 

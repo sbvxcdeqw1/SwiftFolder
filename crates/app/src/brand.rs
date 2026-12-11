@@ -9,6 +9,8 @@ use gpui::{AnyElement, Image, ImageFormat, IntoElement, ParentElement, Styled, d
 
 use crate::theme;
 
+pub(crate) const NAME: &str = "SwiftFolder";
+
 static SMALL: LazyLock<Arc<Image>> =
     LazyLock::new(|| png(include_bytes!("../assets/brand/arke-32.png")));
 static LARGE: LazyLock<Arc<Image>> =

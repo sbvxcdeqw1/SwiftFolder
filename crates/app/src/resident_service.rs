@@ -7,7 +7,7 @@ use gpui::App;
 
 use crate::explorer::Services;
 use crate::instance::{Request, SendOutcome};
-use crate::open_request::{handle_open, handle_search, select_items};
+use crate::open_request::{handle_open, handle_search, open_many, select_items};
 use crate::{api, instance, settings, update_quiet};
 
 /// Quits when the last window closes, except in `resident` mode with "Keep running in background"
@@ -111,6 +111,7 @@ pub(crate) fn start_resident_service(
                 }
                 Request::Select { folder, items } => select_items(cx, &services, &folder, &items),
                 Request::Open(open) => handle_open(cx, &services, open, received),
+                Request::OpenMany(paths) => open_many(cx, &services, paths, received),
                 Request::Search(text) => handle_search(cx, &services, text, received),
                 // Answered on the pipe thread.
                 Request::Api(_) => false,

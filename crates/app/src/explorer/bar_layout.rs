@@ -54,29 +54,20 @@ impl Explorer {
 
     /// The pane's first row (`top_bar.rs`), after the navigation group while it was moved here
     /// (#707). The group's buttons are the row's first stops for the keyboard (`toolbar.rs`).
-    pub(super) fn render_pane_bar(
+    pub(crate) fn render_pane_bar(
         &mut self,
         window: &Window,
         cx: &mut Context<Self>,
     ) -> AnyElement {
-        let bar = if self.display.bar.nav_in_pane(marks::on()) {
+        let nav = if self.display.bar.nav_in_pane(marks::on()) {
             let held = self.toolbar.focus.is_focused(window);
             self.toolbar
                 .begin_lead(held, held && window.last_input_was_keyboard());
-            let nav = self.render_pane_nav(cx);
-            let row = self.render_pane_row(window, cx);
-            div()
-                .flex()
-                .flex_none()
-                .items_center()
-                .pl(theme::s_8())
-                .children(nav)
-                // The row as it is drawn alone, stretched over the rest.
-                .child(div().flex_1().min_w_0().flex().flex_col().child(row))
-                .into_any_element()
+            self.render_pane_nav(cx)
         } else {
-            self.render_pane_row(window, cx)
+            None
         };
+        let bar = self.render_pane_row(nav, window, cx);
         // Where the pages put their search box (`top_bar.rs`), from the bar's own edge.
         let measured = self.measure_pane_bar(cx);
         let wrap = || div().relative().flex().flex_col().flex_none();

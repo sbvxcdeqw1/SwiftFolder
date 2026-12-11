@@ -44,7 +44,13 @@ pub(crate) fn apply_theme(window: &mut Window, cx: &mut App) {
     crate::prefs::apply(&look, cx);
     theme::set_font(&look.font);
     theme::set_scale(look.ui_scale);
-    theme::set_sidebar_base(look.sidebar_width);
+    let sidebar_width =
+        if look.sidebar_width <= 0. && look.tab_layout == crate::settings::TabLayout::Hidden {
+            224.
+        } else {
+            look.sidebar_width
+        };
+    theme::set_sidebar_base(sidebar_width);
     theme::set_density(look.density);
     theme::set_backdrop(look.background_image.clone().map(|path| {
         (

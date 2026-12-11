@@ -354,6 +354,10 @@ const STATUS_REACH: f32 = 24.;
 impl Workspace {
     /// The window under its overlays: the sidebar's column and what the active tab shows (a
     /// page, or the panes), with the tabs over it when they are in the title bar.
+    pub(super) fn shared_header(&self, cx: &App) -> bool {
+        Self::tabs_hidden(cx) && self.edit.is_none()
+    }
+
     fn render_body(
         &self,
         start_clock: crate::explorer::StartClock,
@@ -394,7 +398,8 @@ impl Workspace {
         };
         // Tabs in the title bar: the window's title row (tabs, window buttons) is over whatever
         // the tab shows, which then has no title row of its own (`title_bar.rs`).
-        let content = if Self::tabs_in_title(cx) {
+        let shared_header = self.shared_header(cx);
+        let content = if Self::tabs_in_title(cx) && !shared_header {
             div()
                 .flex()
                 .flex_col()
@@ -430,19 +435,45 @@ impl Workspace {
                 .w(theme::sidebar_width())
                 .flex_none()
                 .h_full()
-                .child(drag_area("sidebar-gap", cx).w_full().h(theme::h_bar()))
+                .when(!shared_header, |d| {
+                    d.child(drag_area("sidebar-gap", cx).w_full().h(theme::h_bar()))
+                })
                 .into_any_element()
         } else {
             left.into_any_element()
         };
-        div()
+        let body = div()
             .relative()
             .flex()
             .flex_1()
             .min_h_0()
             .child(left)
             .child(content)
-            .when(!gone, |d| d.children(self.render_sidebar_edge(cx)))
+            .when(!gone, |d| d.children(self.render_sidebar_edge(cx)));
+        if !shared_header {
+            return body.into_any_element();
+        }
+        let toolbar = if self.home_open() {
+            self.render_shared_home_toolbar(window, cx)
+        } else if !self.page_shown() && !self.tabs[self.active].is_split() {
+            Some(
+                self.active_view()
+                    .clone()
+                    .update(cx, |pane, cx| pane.render_pane_bar(window, cx)),
+            )
+        } else {
+            None
+        };
+        div()
+            .flex()
+            .flex_col()
+            .flex_1()
+            .min_h_0()
+            .child(self.render_title_tabs(window, cx))
+            .when_some(toolbar, |d, toolbar| {
+                d.child(div().flex_none().bg(theme::paper()).child(toolbar))
+            })
+            .child(body)
             .into_any_element()
     }
 

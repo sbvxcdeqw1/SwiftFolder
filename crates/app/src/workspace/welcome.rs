@@ -412,6 +412,7 @@ fn tabs_name(layout: TabLayout) -> Cow<'static, str> {
     match layout {
         TabLayout::Vertical => t!("settings.tabs_side"),
         TabLayout::Horizontal => t!("settings.tabs_top"),
+        TabLayout::Hidden => t!("settings.tabs_hidden"),
     }
 }
 
@@ -830,8 +831,16 @@ impl WelcomePage {
                 window,
             ),
         ));
-        let options = [TabLayout::Vertical, TabLayout::Horizontal];
-        let labels = [t!("settings.tabs_side"), t!("settings.tabs_top")];
+        let options = [
+            TabLayout::Vertical,
+            TabLayout::Horizontal,
+            TabLayout::Hidden,
+        ];
+        let labels = [
+            t!("settings.tabs_side"),
+            t!("settings.tabs_top"),
+            t!("settings.tabs_hidden"),
+        ];
         // Picked here, it applies at once like the rest of the look, and the preset's own tab
         // position (File Explorer's tabs on top) gives way to it.
         let page = cx.weak_entity();
@@ -2108,6 +2117,7 @@ fn tabs_preview(layout: TabLayout, (width, height): (f32, f32)) -> gpui::Div {
     match layout {
         TabLayout::Vertical => frame.child(side_tabs(c)).child(list),
         TabLayout::Horizontal => frame.flex_col().child(tab_strip(c)).child(list),
+        TabLayout::Hidden => frame.child(list),
     }
 }
 

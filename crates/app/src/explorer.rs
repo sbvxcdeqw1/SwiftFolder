@@ -416,10 +416,12 @@ pub(crate) enum AppEvent {
     },
     /// One subfolder's size finished (None if unreadable).
     FolderSize {
-        dir: PathBuf,
+        queue: u64,
         name: Arc<str>,
         bytes: Option<u64>,
+        partial: bool,
     },
+    FolderSizesChanged(u64),
     CompressDone {
         job: u64,
         result: Result<arke_core::archive::CompressSummary, arke_core::archive::ArchiveError>,
@@ -1133,6 +1135,7 @@ pub(crate) struct DisplayPrefs {
     /// The tab strip is in the title bar (settings): the search is in the path box
     /// (`top_bar.rs`).
     pub(crate) search_in_path: bool,
+    tabs_hidden: bool,
     /// The pane bar as arranged (`layout.rs`), worked out when the settings change.
     pub(crate) bar: crate::layout::Bar,
 }
@@ -1153,6 +1156,7 @@ impl DisplayPrefs {
             density: settings.density,
             preview_pane: settings.preview_pane,
             search_in_path: top_bar::tabs_in_title_bar_of(settings),
+            tabs_hidden: settings.tab_layout == crate::settings::TabLayout::Hidden,
             bar: crate::layout::Bar::of(settings),
         }
     }
@@ -1481,6 +1485,7 @@ impl Explorer {
         }
         self.display.preview_pane = settings.preview_pane;
         self.display.search_in_path = top_bar::tabs_in_title_bar_of(&settings);
+        self.display.tabs_hidden = settings.tab_layout == crate::settings::TabLayout::Hidden;
         let bar = crate::layout::Bar::of(&settings);
         if self.display.bar != bar {
             self.display.bar = bar;

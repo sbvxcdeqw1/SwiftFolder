@@ -69,6 +69,7 @@ impl Page {
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub(crate) enum Request {
     Open(OpenRequest),
+    OpenMany(Vec<PathBuf>),
     /// Select these items in the window showing their folder ("Show in folder" arrives after the
     /// folder was opened; see `platform/src/windows/openinfolder.rs`)
     Select {
@@ -140,6 +141,15 @@ pub(crate) fn encode(req: &Request) -> Vec<u8> {
                 );
             }
         }
+        Request::OpenMany(paths) => {
+            push_field(&mut w, &utf16("open-many"));
+            for path in paths {
+                push_field(
+                    &mut w,
+                    &crate::platform::sys::os_str_to_wide(path.as_os_str()),
+                );
+            }
+        }
         Request::Open(open) => {
             push_field(&mut w, &utf16("open"));
             let path: Vec<u16> = open
@@ -187,6 +197,10 @@ pub(crate) fn decode(bytes: &[u8]) -> Option<Request> {
         "quit" => Some(Request::Quit),
         "api" => Some(Request::Api(as_string(fields.next()?)?)),
         "search" => Some(Request::Search(as_string(fields.next()?)?)),
+        "open-many" => {
+            let paths: Vec<_> = fields.filter_map(as_path).collect();
+            (!paths.is_empty()).then_some(Request::OpenMany(paths))
+        }
         "open" => {
             let path = as_path(fields.next()?);
             let bench = match as_string(fields.next()?)?.as_str() {
@@ -270,17 +284,24 @@ pub(crate) fn same_file(a: &Path, b: &Path) -> bool {
 /// window starts without one. In background mode the running process takes it over, so it's fast.
 /// Marked as a new window, so single window mode doesn't turn it into a tab.
 pub(crate) fn open_new_window(path: Option<PathBuf>) {
+    launch_windows(path.into_iter().collect());
+}
+
+pub(crate) fn launch_windows(paths: Vec<PathBuf>) {
     // Tests run inside the test binary, which must not launch itself: they read what was asked.
     #[cfg(test)]
-    NEW_WINDOWS.with(|asked| asked.borrow_mut().push(path));
+    NEW_WINDOWS.with(|asked| {
+        if paths.is_empty() {
+            asked.borrow_mut().push(None);
+        } else {
+            asked.borrow_mut().extend(paths.into_iter().map(Some));
+        }
+    });
     #[cfg(not(test))]
     crate::explorer::spawn_thread("new-window", move || {
         let spawned = std::env::current_exe().and_then(|exe| {
             let mut command = std::process::Command::new(exe);
-            command.arg(NEW_WINDOW_ARG);
-            if let Some(path) = &path {
-                command.arg(path);
-            }
+            command.arg(NEW_WINDOW_ARG).args(paths);
             command.spawn()
         });
         if let Err(err) = spawned {
@@ -305,6 +326,12 @@ pub(crate) fn take_new_windows() -> Vec<Option<PathBuf>> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_folder_batch_round_trips_over_the_pipe() {
+        let batch = Request::OpenMany(vec![PathBuf::from(r"C:\a b"), PathBuf::from(r"D:\папка")]);
+        assert_eq!(decode(&encode(&batch)), Some(batch));
+    }
 
     #[test]
     fn protocol_round_trip() {

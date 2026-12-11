@@ -185,16 +185,17 @@ impl Sidebar {
         cx: &mut Context<Self>,
     ) -> (Vec<AnyElement>, Option<usize>) {
         let renaming = self.favorite_rename.is_some();
+        let tree_navigation = Workspace::tabs_hidden(cx);
         let settings = &SettingsStore::global(cx).read(cx).settings;
         let pinned = settings.pinned.clone();
-        let recycle_pinned = settings.recycle_pinned;
+        let recycle_pinned = settings.recycle_pinned && !tree_navigation;
         // Collapsed, Favorites keeps only its heading: the tiles go with the list (#648). While a
         // favorite is renamed it is drawn open, so the box shows (Rename from Home, #795).
         let collapsed = settings.is_collapsed(SidebarSection::Favorites) && !renaming;
         // Hidden (#323, #463): Favorites takes its tiles and its list (with the Recycle Bin) with
         // it; hiding Home only removes the Home row. The Shelf has its own switch.
         let list_hidden = settings.is_hidden(SidebarSection::Favorites);
-        let favorites = if list_hidden {
+        let mut favorites = if list_hidden {
             Vec::new()
         } else {
             self.favorites(cx)
@@ -213,7 +214,7 @@ impl Sidebar {
         let heading = !list_hidden
             && (!favorites.is_empty() || !pinned.is_empty() || recycle_pinned || tile_dragged);
         // Collapsed to its heading: the tiles, the list and the Shelf under it are not drawn.
-        let folded = heading && collapsed;
+        let folded = heading && collapsed && !tree_navigation;
         // The current folder is a favorite on show: its own row or tile is the selected one (#424).
         let at_favorite = !list_hidden
             && !folded
@@ -227,10 +228,9 @@ impl Sidebar {
         let layout = self.tile_layout(tile_count);
         let mut tiles: Vec<AnyElement> = Vec::new();
         // Folded away, the tiles aren't drawn, nor their custom icons asked for.
-        if !folded {
+        if !folded && !tree_navigation {
             let custom = self.favorite_icons(&favorites, tile_icon_size(layout.large()), cx);
-            for (ix, ((path, label, icon), custom)) in favorites.into_iter().zip(custom).enumerate()
-            {
+            for (ix, ((path, label, icon), custom)) in favorites.drain(..).zip(custom).enumerate() {
                 let here = current == Some(path.as_path());
                 let cell = tiles.len();
                 let tile = self.render_tile(ix, &path, label, (icon, custom), here, layout, cx);
@@ -327,7 +327,7 @@ impl Sidebar {
             );
             pinned_keys.push(PlaceRow::Recycle);
         }
-        if heading {
+        if heading && !tree_navigation {
             // Under the Home row a rule sets Favorites apart from it, as above the other sections;
             // with nothing above the heading (Home hidden, or the first in its list), no rule.
             if rule {
@@ -373,7 +373,7 @@ impl Sidebar {
         }
         // What the heading owns from here on: expanded, it drops in under it.
         let start = out.len();
-        if list_hidden {
+        if list_hidden || tree_navigation {
             // No grid to keep still or snap to; drawn again, it starts afresh.
             self.tile_rows.set(0);
             self.grid_height.set(None);
@@ -381,6 +381,29 @@ impl Sidebar {
             // Set before drawing the grid, which keeps the rows under it still by its index.
             self.tiles_item.set(offset + start);
             out.push(self.render_tile_grid(tiles, tile_count, layout, cx));
+        }
+        if tree_navigation {
+            for (ix, (path, label, icon)) in favorites.into_iter().enumerate() {
+                if !pinned.contains(&path) {
+                    self.render_tree(
+                        &path,
+                        label,
+                        None,
+                        Some(icon),
+                        0,
+                        None,
+                        current,
+                        true,
+                        &mut out,
+                        cx,
+                    );
+                    self.keys.set_pin(
+                        &super::tree::tree_key(true, 0, &path),
+                        &path,
+                        PinSlot::Tile(ix),
+                    );
+                }
+            }
         }
         // Where a tile dropped into the list lands (first of the pinned folders), so the block
         // turns into its gap in place when it gets there.

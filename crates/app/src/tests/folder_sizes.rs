@@ -38,10 +38,49 @@ fn folder_sizes_are_computed_in_the_background(cx: &mut TestAppContext) {
     assert_eq!(view.update(cx, |v, _| v.selected_size()), Some(1031));
 }
 
-/// Opening a folder measures the subfolders on screen, not all of them: the rest follow when
-/// scrolled to, or all at once when sorting by size needs them.
 #[gpui::test]
-fn only_folders_on_screen_are_measured_until_needed(cx: &mut TestAppContext) {
+fn two_slow_folders_do_not_hold_up_the_next_row(cx: &mut TestAppContext) {
+    use crate::explorer::FolderSize;
+    let fs = FakeFs::new();
+    fs.insert_dir(
+        r"C:\sizes",
+        vec![dir("a-slow"), dir("b-slow"), dir("c-quick")],
+    );
+    fs.insert_dir(r"C:\sizes\a-slow", vec![file("x", 100)]);
+    fs.insert_dir(r"C:\sizes\b-slow", vec![file("y", 100)]);
+    fs.insert_dir(r"C:\sizes\c-quick", vec![file("z", 23)]);
+    fs.hang(r"C:\sizes\a-slow");
+    fs.hang(r"C:\sizes\b-slow");
+    let (view, cx) = setup(cx, Arc::clone(&fs), Arc::default(), r"C:\sizes");
+    wait_until(
+        cx,
+        &view,
+        "quick size while the first two rows are blocked",
+        |v| {
+            v.folder_size("c-quick")
+                == FolderSize::Known {
+                    bytes: 23,
+                    fresh: true,
+                }
+        },
+    );
+    assert_eq!(
+        view.update(cx, |v, _| v.folder_size("a-slow")),
+        FolderSize::Computing
+    );
+    fs.release_all();
+    wait_until(cx, &view, "slow size after release", |v| {
+        v.folder_size("a-slow")
+            == FolderSize::Known {
+                bytes: 100,
+                fresh: true,
+            }
+    });
+}
+
+/// Direct subfolders also get sizes when the user leaves them below the viewport.
+#[gpui::test]
+fn offscreen_folders_are_measured_without_scrolling(cx: &mut TestAppContext) {
     use crate::explorer::FolderSize;
     let fs = FakeFs::new();
     let root = Path::new(r"C:\dirs");
@@ -62,31 +101,62 @@ fn only_folders_on_screen_are_measured_until_needed(cx: &mut TestAppContext) {
         }
     };
     wait_until(cx, &view, "first row measured", known("d000"));
-    wait_until(cx, &view, "on-screen rows done", |v| {
-        !v.folder_sizes_computing()
-    });
-    let reads = fs.read_dir_calls();
-    view.update(cx, |v, _| {
-        assert_eq!(
-            v.folder_size("d299"),
-            FolderSize::Computing,
-            "off screen: not yet"
-        );
-        assert!(reads < 1 + 300, "walked {reads} folders for one screen");
-    });
-
-    // Scrolled to the end: those get measured.
-    cx.simulate_keystrokes("end");
-    wait_until(cx, &view, "last row measured", known("d299"));
-
-    // Sorting by size needs them all.
-    let spec = SortSpec::by(SortColumn::Size, false, false);
-    view.update(cx, |v, cx| v.set_sort(spec, cx));
+    wait_until(
+        cx,
+        &view,
+        "last row measured without scrolling",
+        known("d299"),
+    );
     wait_until(cx, &view, "all measured", |v| {
         !v.folder_sizes_computing()
             && subs
                 .iter()
                 .all(|n| matches!(v.folder_size(n), FolderSize::Known { fresh: true, .. }))
+    });
+}
+
+#[gpui::test]
+fn nested_write_only_recomputes_the_affected_subtree(cx: &mut TestAppContext) {
+    use crate::explorer::FolderSize;
+    let fs = FakeFs::new();
+    fs.insert_dir(r"C:\sizes", vec![dir("changed"), dir("sibling")]);
+    fs.insert_dir(r"C:\sizes\changed", vec![dir("deep")]);
+    fs.insert_dir(r"C:\sizes\changed\deep", vec![file("a", 16)]);
+    fs.insert_dir(r"C:\sizes\sibling", vec![file("b", 64)]);
+    let (view, cx) = setup(cx, Arc::clone(&fs), Arc::default(), r"C:\sizes");
+    let known = |bytes| FolderSize::Known { bytes, fresh: true };
+    wait_until(cx, &view, "initial sizes", |v| {
+        v.folder_size("changed") == known(16) && v.folder_size("sibling") == known(64)
+    });
+
+    let reads = fs.read_dir_calls();
+    let deep = Path::new(r"C:\sizes\changed\deep");
+    fs.insert_dir(deep, vec![file("a", 1024)]);
+    fs.emit_changed(deep, &["a"]);
+    wait_until(cx, &view, "only changed size", |v| {
+        v.folder_size("changed") == known(1024)
+    });
+    assert_eq!(view.update(cx, |v, _| v.folder_size("sibling")), known(64));
+    assert_eq!(
+        fs.read_dir_calls() - reads,
+        2,
+        "only changed and deep were walked"
+    );
+}
+
+#[gpui::test]
+fn an_unreadable_descendant_marks_its_total_as_partial(cx: &mut TestAppContext) {
+    use crate::explorer::FolderSize;
+    let fs = FakeFs::new();
+    fs.insert_dir(r"C:\sizes", vec![dir("parent"), dir("unreadable")]);
+    fs.insert_dir(
+        r"C:\sizes\parent",
+        vec![file("known", 42), dir("unreadable")],
+    );
+    let (view, cx) = setup(cx, fs, Arc::default(), r"C:\sizes");
+    wait_until(cx, &view, "partial total for readable files", |v| {
+        v.folder_size("parent") == FolderSize::Partial(42)
+            && v.folder_size("unreadable") == FolderSize::Unavailable
     });
 }
 
@@ -608,8 +678,8 @@ fn a_folder_size_walk_that_panics_still_lets_the_list_sort(cx: &mut TestAppConte
     wait_until(cx, &view, "sorted by the sizes found", |v| {
         !v.folder_sizes_computing() && names(v)[..2] == ["c-big", "b-small"]
     });
-    assert_eq!(
+    assert!(matches!(
         view.update(cx, |v, _| v.folder_size("a-crash")),
-        crate::explorer::FolderSize::Unknown
-    );
+        crate::explorer::FolderSize::Unknown | crate::explorer::FolderSize::Unavailable
+    ));
 }

@@ -656,15 +656,8 @@ impl Explorer {
         }
     }
 
-    /// How the pane row fits next to the path bar's share of it (#388, #474, #528): the view
-    /// switcher gives way to the view options button, Sort moves into "⋯", the selection's
-    /// buttons move into "⋯" one at a time (see [`fold`]). The share comes from the pane's width
-    /// alone ([`Self::path_bar_share`]), so the folder shown, deep or not, changes nothing here;
-    /// the path bar collapses levels in whatever box it gets. The room is what the path bar, the
-    /// row's info (the folder's buttons or the selection's) and the view tools that fold took on
-    /// the last frame: their sum doesn't change with what they show, so the choice settles at
-    /// once. With nothing selected the info stays as wide as it was drawn. Before the row was
-    /// laid out, the pane's width decides between everything and everything folded.
+    /// How the command row fits across the pane: the view switcher gives way to View options,
+    /// and Sort and selection commands move into the overflow menu as space runs out.
     pub(in crate::explorer) fn row_layout(&self, selecting: bool, window: &Window) -> RowLayout {
         let info = if selecting {
             let peer = self.peer_target();
@@ -728,19 +721,18 @@ impl Explorer {
         }
         let (info, tools) = (self.row_slots.info.get(), self.row_slots.tools.get());
         let [path, info, tools] = [path, info, tools].map(f32::from);
-        let room = path + info + tools;
-        let share = self.path_bar_share();
-        let layout = fold::row_layout(room, share, &parts);
+        let room = f32::from((self.measured.paper_width - theme::s_20()).max(px(0.)));
+        let layout = fold::row_layout(room, 0., &parts);
         // Once per change: the row draws on every hover.
-        let seen = (path, info, tools, share, layout);
+        let seen = (path, info, tools, room, layout);
         if log::log_enabled!(target: "arke::fold", log::Level::Debug)
             && self.row_slots.logged.replace(Some(seen)) != Some(seen)
         {
             let (info_width, tools_width) = parts.widths(&layout);
             log::debug!(
                 target: "arke::fold",
-                "room {room} = path slot {path} + info {info} + tools {tools}; path bar's share \
-                 {share}, info {info_width} and tools {tools_width} wide: {layout:?}",
+                "command row {room}, previous info {info} and tools {tools}, next info \
+                 {info_width} and tools {tools_width} wide: {layout:?}",
             );
         }
         layout
@@ -748,6 +740,7 @@ impl Explorer {
 
     /// The width the path bar keeps in this pane's row, whatever folder it shows (#528): see
     /// [`fold::path_bar_width`], from the pane's width with the preview pane it spans.
+    #[cfg(test)]
     pub(super) fn path_bar_share(&self) -> f32 {
         fold::path_bar_width(
             f32::from(self.measured.bar_width),

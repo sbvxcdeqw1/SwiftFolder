@@ -53,6 +53,15 @@ impl Sidebar {
         cx: &mut Context<Self>,
     ) -> Stateful<Div> {
         let (id, title) = section_id(section);
+        let open_computer = Workspace::tabs_hidden(cx)
+            && section == SidebarSection::ThisPc
+            && !crate::layout::marks::on();
+        let computer_selected = open_computer
+            && self
+                .props
+                .view
+                .as_ref()
+                .is_some_and(|view| view.read(cx).page() == Some(arke_core::NavPage::ThisPc));
         let (cued, cue) = &self.section_cue;
         let turning = (*cued == Some(section) && cue.live_at(std::time::Instant::now()))
             .then(|| cue.serial());
@@ -77,6 +86,31 @@ impl Sidebar {
                 .into_any_element(),
             None => glyph.with_transformation(turn(1.)).into_any_element(),
         };
+        let chevron = div()
+            .id("sidebar-section-expand")
+            .h(theme::h_row_side())
+            .flex()
+            .flex_none()
+            .items_center()
+            .when(open_computer, |d| {
+                d.w(theme::s_20()).justify_center().on_click(cx.listener(
+                    |this, _: &ClickEvent, _, cx| {
+                        cx.stop_propagation();
+                        this.toggle_section(SidebarSection::ThisPc, cx);
+                    },
+                ))
+            })
+            .when(!open_computer, |d| d.ml(-theme::s_4()))
+            .when(!open_computer && !collapsed, |d| {
+                d.invisible().group_hover(id, gpui::Styled::visible)
+            })
+            .child(glyph);
+        let label = section_label(id, section_icon(section), title.clone()).into_any_element();
+        let title_parts = if open_computer {
+            [chevron.into_any_element(), label]
+        } else {
+            [label, chevron.into_any_element()]
+        };
         let header = div()
             .id(id)
             .debug_selector(move || id.to_owned())
@@ -92,6 +126,7 @@ impl Sidebar {
             .flex_none()
             .items_center()
             .rounded(theme::r_8())
+            .when(computer_selected, |d| d.bg(theme::selection()))
             .cursor_pointer()
             // The chevron follows the title, so the heading's buttons keep the right edge and
             // line up across sections whether or not the chevron shows.
@@ -101,19 +136,7 @@ impl Sidebar {
                     .min_w_0()
                     .flex()
                     .items_center()
-                    .child(section_label(id, section_icon(section), title))
-                    .child(
-                        div()
-                            .h(theme::h_row_side())
-                            .ml(-theme::s_4())
-                            .flex()
-                            .flex_none()
-                            .items_center()
-                            .when(!collapsed, |d| {
-                                d.invisible().group_hover(id, gpui::Styled::visible)
-                            })
-                            .child(glyph),
-                    ),
+                    .children(title_parts),
             )
             .when(!buttons.is_empty(), |d| {
                 d.child(
@@ -125,9 +148,10 @@ impl Sidebar {
                         .children(buttons),
                 )
             })
-            .on_click(cx.listener(move |this, _: &ClickEvent, _, cx| {
+            .when(open_computer, |d| d.on_click(self.on_window(|ws, _: &ClickEvent, window, cx| ws.open_this_pc(window, cx))))
+            .when(!open_computer, |d| d.on_click(cx.listener(move |this, _: &ClickEvent, _, cx| {
                 this.toggle_section(section, cx);
-            }))
+            })))
             // Hide it, move it among the sections, or bring back a hidden one (#323, #387,
             // #465), as a right click elsewhere on the sidebar does.
             .on_mouse_down(
@@ -146,7 +170,13 @@ impl Sidebar {
             header,
             SharedString::from(format!("section-{id}")),
             false,
-            move || heading_row(section, collapsed),
+            move || {
+                let mut row = heading_row(section, collapsed);
+                if open_computer {
+                    row.open = Rc::new(Workspace::open_this_pc);
+                }
+                row
+            },
             self.workspace.clone(),
         )
     }

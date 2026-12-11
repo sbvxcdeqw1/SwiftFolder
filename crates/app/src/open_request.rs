@@ -296,10 +296,11 @@ fn open_target_in(
 /// one used last, else the newest. `None` (open a window) when no window is open or single window
 /// mode is off.
 fn tab_host(cx: &mut App) -> Option<gpui::WindowHandle<Workspace>> {
-    if !settings::SettingsStore::global(cx)
-        .read(cx)
-        .settings
-        .single_window
+    if Workspace::tabs_hidden(cx)
+        || !settings::SettingsStore::global(cx)
+            .read(cx)
+            .settings
+            .single_window
     {
         return None;
     }
@@ -328,6 +329,13 @@ fn show_in_tab(
 /// the window used last, on what "New windows open to" says ([`fresh_tab`]); otherwise a window
 /// started like Arke itself.
 pub(crate) fn open_fresh(cx: &mut App, services: &Services, received: Instant) -> bool {
+    let start = settings::SettingsStore::global(cx)
+        .read(cx)
+        .settings
+        .start_location;
+    if start == settings::StartLocation::ThisPc {
+        return open_in_front(cx, services, None, None, received, received);
+    }
     if let Some(host) = tab_host(cx) {
         let target = {
             let s = &settings::SettingsStore::global(cx).read(cx).settings;
@@ -345,7 +353,9 @@ pub(crate) fn open_fresh(cx: &mut App, services: &Services, received: Instant) -
 fn fresh_tab(start: settings::StartLocation, last: Option<PathBuf>, home: PathBuf) -> Target {
     use settings::StartLocation;
     match start {
-        StartLocation::HomePage | StartLocation::LastSession => Target::Home,
+        StartLocation::HomePage | StartLocation::ThisPc | StartLocation::LastSession => {
+            Target::Home
+        }
         StartLocation::Home => Target::Folder(home),
         StartLocation::LastFolder => Target::Folder(last.unwrap_or(home)),
     }
@@ -376,6 +386,20 @@ pub(crate) fn handle_open(
     } else {
         open_fresh(cx, services, received)
     }
+}
+
+/// A batch opens one window per folder in this process, even with single-window mode enabled.
+pub(crate) fn open_many(
+    cx: &mut App,
+    services: &Services,
+    paths: Vec<PathBuf>,
+    received: Instant,
+) -> bool {
+    let mut opened = false;
+    for path in paths {
+        opened |= open_in_front(cx, services, Some(path), None, received, received);
+    }
+    opened
 }
 
 /// `arke.exe --search <text>` reaching the resident Arke: a window of its own that searches the

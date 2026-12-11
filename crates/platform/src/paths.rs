@@ -1,11 +1,11 @@
 //! Where Arke keeps its files: the one place that reads `%APPDATA%`, `%LOCALAPPDATA%` and
-//! `%TEMP%` and adds the `Arke` folder.
+//! `%TEMP%` and adds the `SwiftFolder` folder.
 //!
-//! - **Roaming** (`%APPDATA%\Arke`): what the user would want on another PC: settings, saved
+//! - **Roaming** (`%APPDATA%\SwiftFolder`): what the user would want on another PC: settings, saved
 //!   workspaces, the shelf, folder views, search history, trusted host keys.
-//! - **Local** (`%LOCALAPPDATA%\Arke`): what Arke rebuilds or that belongs to this PC: the log,
+//! - **Local** (`%LOCALAPPDATA%\SwiftFolder`): what Arke rebuilds or that belongs to this PC: the log,
 //!   the search index cache, thumbnails, downloaded updates, recycle bin usage records.
-//! - **Temp** (`%TEMP%\Arke`): downloads from remote places.
+//! - **Temp** (`%TEMP%\SwiftFolder`): downloads from remote places.
 //!
 //! The variables are read on every call, never cached, so a process started with `APPDATA` and
 //! `LOCALAPPDATA` pointing at a temp profile (the live checks and the crash log test do this)
@@ -25,7 +25,7 @@ use std::path::{Path, PathBuf};
 use std::sync::OnceLock;
 
 /// The folder name under each root.
-pub const APP_DIR: &str = "Arke";
+pub const APP_DIR: &str = "SwiftFolder";
 
 /// `%APPDATA%` itself (the roaming profile), for what lives outside Arke's folder, like the
 /// Start menu shortcuts.
@@ -70,12 +70,12 @@ pub fn detect_portable(exe_dir: &Path) -> Option<PathBuf> {
     marked.then_some(data)
 }
 
-/// `%APPDATA%\Arke`, or the portable `data` folder.
+/// `%APPDATA%\SwiftFolder`, or the portable `data` folder.
 pub(crate) fn roaming_dir() -> Option<PathBuf> {
     roaming_dir_in(portable_dir())
 }
 
-/// `%LOCALAPPDATA%\Arke`, or the portable `data` folder.
+/// `%LOCALAPPDATA%\SwiftFolder`, or the portable `data` folder.
 pub fn local_dir() -> Option<PathBuf> {
     local_dir_in(portable_dir())
 }
@@ -94,57 +94,57 @@ fn local_dir_in(portable: Option<&Path>) -> Option<PathBuf> {
     }
 }
 
-/// `%APPDATA%\Arke\<name>`: a file next to the settings.
+/// `%APPDATA%\SwiftFolder\<name>`: a file next to the settings.
 pub fn roaming_file(name: &str) -> Option<PathBuf> {
     roaming_dir().map(|dir| dir.join(name))
 }
 
-/// `%LOCALAPPDATA%\Arke\<name>`.
+/// `%LOCALAPPDATA%\SwiftFolder\<name>`.
 pub(crate) fn local_file(name: &str) -> Option<PathBuf> {
     local_dir().map(|dir| dir.join(name))
 }
 
-/// `%APPDATA%\Arke\settings.json`.
+/// `%APPDATA%\SwiftFolder\settings.json`.
 pub fn settings_file() -> Option<PathBuf> {
     roaming_file("settings.json")
 }
 
-/// `%APPDATA%\Arke\known_hosts`: the SFTP host keys the user trusted.
+/// `%APPDATA%\SwiftFolder\known_hosts`: the SFTP host keys the user trusted.
 pub fn known_hosts_file() -> Option<PathBuf> {
     roaming_file("known_hosts")
 }
 
-/// `%LOCALAPPDATA%\Arke\arke.log`.
+/// `%LOCALAPPDATA%\SwiftFolder\arke.log`.
 pub fn log_file() -> Option<PathBuf> {
     local_file("arke.log")
 }
 
-/// `%LOCALAPPDATA%\Arke\index.bin`: the search index kept between runs.
+/// `%LOCALAPPDATA%\SwiftFolder\index.bin`: the search index kept between runs.
 pub fn index_cache_file() -> Option<PathBuf> {
     local_file("index.bin")
 }
 
-/// `%LOCALAPPDATA%\Arke\menu-icons.bin`: the pinned menu commands' pictures.
+/// `%LOCALAPPDATA%\SwiftFolder\menu-icons.bin`: the pinned menu commands' pictures.
 pub fn menu_icons_file() -> Option<PathBuf> {
     local_file("menu-icons.bin")
 }
 
-/// `%LOCALAPPDATA%\Arke\thumbs`: the thumbnail disk cache.
+/// `%LOCALAPPDATA%\SwiftFolder\thumbs`: the thumbnail disk cache.
 pub fn thumbs_dir() -> Option<PathBuf> {
     local_file("thumbs")
 }
 
-/// `%LOCALAPPDATA%\Arke\updates`: downloaded updates.
+/// `%LOCALAPPDATA%\SwiftFolder\updates`: downloaded updates.
 pub fn updates_dir() -> Option<PathBuf> {
     local_file("updates")
 }
 
-/// `%LOCALAPPDATA%\Arke\bin-usage`: the recycle bin usage records.
+/// `%LOCALAPPDATA%\SwiftFolder\bin-usage`: the recycle bin usage records.
 pub(crate) fn bin_usage_dir() -> Option<PathBuf> {
     local_file("bin-usage")
 }
 
-/// `%TEMP%\Arke\remote`: where remote files are downloaded to. Always has a value (the temp
+/// `%TEMP%\SwiftFolder\remote`: where remote files are downloaded to. Always has a value (the temp
 /// folder falls back to the Windows folder).
 pub fn remote_cache_dir() -> PathBuf {
     std::env::temp_dir().join(APP_DIR).join("remote")

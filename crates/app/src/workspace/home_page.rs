@@ -44,7 +44,12 @@ impl super::sidebar::Sidebar {
         if super::sidebar::section_hidden(SidebarSection::Home, cx) {
             return None;
         }
-        let open = self.props.home_open;
+        let open = self.props.home_open
+            && !self
+                .props
+                .view
+                .as_ref()
+                .is_some_and(|view| view.read(cx).page() == Some(arke_core::NavPage::ThisPc));
         // Lined up with the first row beside it, under the title row both share (#574): the tab
         // strip with tabs on top in their own row, the pane's row of buttons with tabs in the
         // sidebar or in the title bar. Centered on that row, so its text sits on the same line
@@ -221,7 +226,11 @@ impl Workspace {
         window: &mut Window,
         cx: &mut Context<Self>,
     ) {
-        self.open_home(false, window, cx);
+        if Self::tabs_hidden(cx) {
+            self.open_this_pc(window, cx);
+        } else {
+            self.open_home(false, window, cx);
+        }
         if let Some(page) = self.home_here() {
             page.view.update(cx, |home, cx| home.pick_drive(drive, cx));
         }
@@ -244,7 +253,13 @@ impl Workspace {
     ) {
         let existing = self
             .home_here()
-            .or_else(|| self.pages.homes.first())
+            .filter(|page| !page.view.read(cx).devices_only())
+            .or_else(|| {
+                self.pages
+                    .homes
+                    .iter()
+                    .find(|page| !page.view.read(cx).devices_only())
+            })
             .map(|p| p.owner.clone());
         if self.go_to_page(existing.as_ref(), window, cx) {
             return;
@@ -309,6 +324,36 @@ impl Workspace {
         });
         self.focus_active(window, cx);
         cx.notify();
+    }
+
+    pub(super) fn show_this_pc(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        self.show_home(false, window, cx);
+        if let Some(page) = self.home_here() {
+            page.view.update(cx, HomePage::show_devices);
+        }
+    }
+
+    pub(super) fn open_this_pc(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        self.open_this_pc_at(false, window, cx);
+    }
+
+    pub(super) fn open_this_pc_at(
+        &mut self,
+        start: bool,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        let view = self.active_view().clone();
+        if view.read(cx).page() == Some(arke_core::NavPage::ThisPc) && self.home_open() {
+            return;
+        }
+        self.clear_pages_here();
+        self.show_this_pc(window, cx);
+        if view.update(cx, |pane, _| {
+            pane.enter_page(arke_core::NavPage::ThisPc, start)
+        }) {
+            self.note_navigation(view.entity_id(), cx);
+        }
     }
 
     pub(super) fn close_home(&mut self, window: &mut Window, cx: &mut Context<Self>) {
@@ -591,6 +636,46 @@ impl Workspace {
     }
 
     /// Home page for the content area, or `None` when closed.
+    pub(super) fn render_shared_home_toolbar(
+        &self,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) -> Option<AnyElement> {
+        let page = self.home_here()?;
+        let search = page
+            .view
+            .read(cx)
+            .search_box()
+            .map(IntoElement::into_any_element);
+        let focus = self.home_focus(cx)?;
+        let view = self.active_view().clone();
+        let address = view.update(cx, |pane, cx| {
+            pane.render_home_path_row(focus, search, window, cx)
+        });
+        if !page.view.read(cx).devices_only() {
+            return Some(address);
+        }
+        let refresh = crate::components::Button::new("this-pc-refresh", t!("menu.refresh"))
+            .on_click(move |_: &ClickEvent, _, cx| view.read(cx).reload_places());
+        Some(
+            div()
+                .flex()
+                .flex_col()
+                .child(address)
+                .child(
+                    div()
+                        .h(theme::h_ctx())
+                        .flex()
+                        .items_center()
+                        .px(theme::s_8())
+                        .border_y_1()
+                        .border_color(theme::line())
+                        .child(refresh),
+                )
+                .into_any_element(),
+        )
+    }
+
     pub(super) fn render_home_page(
         &self,
         window: &mut Window,
@@ -610,8 +695,10 @@ impl Workspace {
             .clone()
             .filter(|_| in_title)
             .map(IntoElement::into_any_element);
-        let path_row = view.update(cx, |e, cx| {
-            e.render_home_path_row(focus, in_row, window, cx)
+        let path_row = (!self.shared_header(cx)).then(|| {
+            view.update(cx, |e, cx| {
+                e.render_home_path_row(focus, in_row, window, cx)
+            })
         });
         // The pane's notices, which Home covers: one about a drive ejected from its card, a
         // favorite taken off, or anything else done from here shows on Home too.
@@ -654,13 +741,19 @@ impl Workspace {
                         .flex_col()
                         .flex_1()
                         .min_h_0()
-                        .mr(theme::paper_gap())
-                        .mb(theme::paper_gap())
-                        .rounded(theme::r_paper())
                         .bg(theme::paper())
-                        .shadow(theme::elev_2())
+                        .when(!Self::tabs_hidden(cx), |paper| {
+                            paper
+                                .mr(theme::paper_gap())
+                                .mb(theme::paper_gap())
+                                .rounded(theme::r_paper())
+                                .shadow(theme::elev_2())
+                        })
+                        .when(Self::tabs_hidden(cx) && !theme::sidebar_gone(), |paper| {
+                            paper.border_l_1().border_color(theme::line())
+                        })
                         .overflow_hidden()
-                        .child(path_row)
+                        .children(path_row)
                         .child(div().flex().flex_1().min_h_0().child(page.view.clone()))
                         .children(toasts),
                 )

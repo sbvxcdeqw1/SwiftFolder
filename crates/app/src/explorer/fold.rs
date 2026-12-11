@@ -35,19 +35,23 @@
 //! Text is measured by the caller; this only adds widths up.
 
 /// The path bar's share of the pane row, before [`PATH_BAR_MIN`] and [`PATH_BAR_MAX`] (#528).
-pub(super) const PATH_BAR_SHARE: f32 = 0.4;
+#[cfg(test)]
+const PATH_BAR_SHARE: f32 = 0.4;
 /// The narrowest the path bar's share gets, at 100 % (it scales with the UI): about
 /// "C: › … › a folder" and the blank end to click.
-pub(super) const PATH_BAR_MIN: f32 = 240.;
+#[cfg(test)]
+const PATH_BAR_MIN: f32 = 240.;
 /// The widest the path bar's share gets, at 100 %: past it, a wide pane's room goes to the
 /// buttons first (and to the path bar again once they all show).
-pub(super) const PATH_BAR_MAX: f32 = 520.;
+#[cfg(test)]
+const PATH_BAR_MAX: f32 = 520.;
 
 /// The width the path bar keeps in a pane row `pane` wide, whatever folder it shows (#528):
 /// [`PATH_BAR_SHARE`] of the row, kept between [`PATH_BAR_MIN`] and [`PATH_BAR_MAX`] (`scale`:
 /// the UI scale, 1 at 100 %). The one place the policy lives: a fixed width is both limits the
 /// same, a plain proportion a minimum of zero and no maximum. Whatever it is, it must not grow
 /// faster than the pane (here 0.4 px a pixel), or a wider pane could fold more.
+#[cfg(test)]
 pub(super) fn path_bar_width(pane: f32, scale: f32) -> f32 {
     (pane * PATH_BAR_SHARE).clamp(PATH_BAR_MIN * scale, PATH_BAR_MAX * scale)
 }

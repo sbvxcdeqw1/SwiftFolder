@@ -29,6 +29,8 @@ pub enum NavKind {
 pub enum NavPage {
     /// The Home page.
     Home,
+    /// The drives and devices page.
+    ThisPc,
     /// The Recycle Bin page.
     RecycleBin,
 }

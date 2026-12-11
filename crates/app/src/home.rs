@@ -449,6 +449,7 @@ pub(crate) struct HomePage {
     recent: Option<Vec<RecentFile>>,
     /// File Explorer's "Show recently used files" is on; off hides the recent section.
     show_recent: bool,
+    devices_only: bool,
     /// The sidebar's places, shared with the pane they come from (see `Explorer::places`).
     places: Arc<[Place]>,
     /// The sidebar's favorites, in its order with its names (edited there, not here).
@@ -504,6 +505,17 @@ pub(crate) struct HomePage {
 }
 
 impl EventEmitter<HomeEvent> for HomePage {}
+
+impl HomePage {
+    pub(crate) const fn devices_only(&self) -> bool {
+        self.devices_only
+    }
+
+    pub(crate) fn show_devices(&mut self, cx: &mut Context<Self>) {
+        self.devices_only = true;
+        cx.notify();
+    }
+}
 
 /// Home has nothing to filter: its search box searches this PC, the scope of what it lists.
 impl FilterPage for HomePage {
@@ -633,6 +645,7 @@ impl HomePage {
             shell,
             recent: None,
             show_recent: true,
+            devices_only: false,
             places,
             favorites,
             favorite_images: HashMap::new(),
@@ -1756,7 +1769,7 @@ impl Render for HomePage {
             .read(cx)
             .settings
             .is_hidden(SidebarSection::Favorites);
-        let quick: Vec<AnyElement> = if favorites_hidden {
+        let quick: Vec<AnyElement> = if favorites_hidden || self.devices_only {
             Vec::new()
         } else {
             self.favorites
@@ -1773,9 +1786,17 @@ impl Render for HomePage {
             .settings
             .is_hidden(SidebarSection::Network);
         let places = Arc::clone(&self.places);
+        let hide_phones = SettingsStore::global(cx).read(cx).settings.hide_phones;
         let mut drives: Vec<AnyElement> = places
             .iter()
-            .filter_map(|p| drive_card_space(p, network_hidden).map(|space| (p, space)))
+            .filter(|p| !hide_phones || p.kind != PlaceKind::Phone)
+            .filter_map(|p| {
+                if self.devices_only && matches!(p.kind, PlaceKind::Phone) {
+                    Some((p, None))
+                } else {
+                    drive_card_space(p, network_hidden || self.devices_only).map(|space| (p, space))
+                }
+            })
             .enumerate()
             .map(|(ix, (p, space))| {
                 let id = ("home-drive", ix);
@@ -1783,7 +1804,11 @@ impl Render for HomePage {
                 let card = Self::place_card(
                     id,
                     self.card_picked(id),
-                    Icon::Drive,
+                    if matches!(p.kind, PlaceKind::Phone) {
+                        Icon::Phone
+                    } else {
+                        Icon::Drive
+                    },
                     CardName::Text(p.label.clone()),
                     None,
                     space,
@@ -1805,7 +1830,7 @@ impl Render for HomePage {
                 .into_any_element()
             })
             .collect();
-        if !SettingsStore::global(cx).read(cx).settings.recycle_pinned {
+        if !self.devices_only && !SettingsStore::global(cx).read(cx).settings.recycle_pinned {
             let id = ("home-recycle", 0);
             let card = Self::place_card(
                 id,
@@ -1885,10 +1910,11 @@ impl Render for HomePage {
                 .into_any_element()
             })
             .collect();
+        let device_count = drives.len();
         let cards =
             |items: Vec<AnyElement>| div().flex().flex_wrap().gap(theme::s_12()).children(items);
         let has_quick = !quick.is_empty();
-        let has_net = !net.is_empty();
+        let has_net = !self.devices_only && !net.is_empty();
         let page = div()
             .id("home-scroll")
             .key_context(CONTEXT)
@@ -1939,7 +1965,7 @@ impl Render for HomePage {
                     .child(
                         div()
                             .w_full()
-                            .max_w(page_max_w())
+                            .when(!self.devices_only, |d| d.max_w(page_max_w()))
                             .flex()
                             .flex_col()
                             // No heading: the path bar above the page already says "Home" (#479).
@@ -1947,12 +1973,12 @@ impl Render for HomePage {
                                 d.child(Self::section(t!("sidebar.favorites")))
                                     .child(cards(quick))
                             })
-                            .child(Self::section(t!("home.drives")))
+                            .child(Self::section(if self.devices_only { t!("home.devices_and_drives") } else { t!("home.drives") }))
                             .child(cards(drives))
                             .when(has_net, |d| {
                                 d.child(Self::section(t!("home.network"))).child(cards(net))
                             })
-                            .when(self.show_recent, |d| {
+                            .when(self.show_recent && !self.devices_only, |d| {
                                 d.child(Self::section(t!("home.recent")))
                                     .child(self.render_recent(cx))
                             }),
@@ -1984,7 +2010,24 @@ impl Render for HomePage {
                 window.request_animation_frame();
             }
         }
-        page
+        div()
+            .size_full()
+            .flex()
+            .flex_col()
+            .child(div().flex_1().min_h_0().child(page))
+            .when(self.devices_only, |d| {
+                d.child(
+                    div()
+                        .flex_none()
+                        .px(theme::s_12())
+                        .py(theme::s_4())
+                        .text_size(theme::fs_12())
+                        .text_color(theme::text_subtle())
+                        .border_t_1()
+                        .border_color(theme::line())
+                        .child(tn!("info.items", device_count).into_owned()),
+                )
+            })
     }
 }
 

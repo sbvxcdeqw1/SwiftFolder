@@ -43,7 +43,7 @@
 //! lands. This file is the pane's side: which item to show, Quick Look opening and closing, the
 //! pane's edge, and a multiple selection's summary.
 
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 use std::rc::Rc;
 use std::sync::Arc;
 use std::time::Duration;
@@ -424,6 +424,24 @@ pub(crate) struct PaneEdge {
 }
 
 impl Explorer {
+    /// Opens a supported archive in the existing scrollable Quick Look surface.
+    pub(super) fn browse_archive(&mut self, path: &Path, cx: &mut Context<Self>) -> bool {
+        let is_archive = path.file_name().is_some_and(|name| {
+            arke_core::archive::archive_kind(&name.to_string_lossy()).is_some()
+        });
+        if !is_archive
+            || !self
+                .item_target(true)
+                .is_some_and(|(target, _)| target == path)
+        {
+            return false;
+        }
+        crate::search_history::SearchHistory::record(path, false, cx);
+        if !self.quick_look.open {
+            self.toggle_quick_look(cx);
+        }
+        true
+    }
     /// The item to preview: the cursor item when it's selected, otherwise the only selected item.
     /// With nothing selected (Esc, a click on empty space, back from another folder) there's
     /// nothing to preview, even though the keyboard cursor still rests on an item; showing it
@@ -527,6 +545,10 @@ impl Explorer {
                 }
             }
             PreviewEvent::OpenWith(path) => self.choose_app(path.clone(), window),
+            PreviewEvent::Extract { path, here } => {
+                self.close_quick_look(cx);
+                self.extract_archive(path.clone(), *here, None, cx);
+            }
             PreviewEvent::CopyPath { path, is_dir } => {
                 self.copy_paths(&[(path.clone(), *is_dir)]);
             }

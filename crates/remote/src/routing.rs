@@ -7,7 +7,7 @@ use std::path::Path;
 use std::sync::Arc;
 
 use arke_core::Entry;
-use arke_core::fs::{ChangeCallback, DirIter, Fs, WatchCallback};
+use arke_core::fs::{ChangeCallback, DirIter, Fs, SizeItem, WatchCallback};
 use arke_core::remote::RemoteUrl;
 
 use crate::hub::Remotes;
@@ -47,6 +47,17 @@ impl Fs for RoutingFs {
         match RemoteUrl::from_path(path) {
             Some(url) => Ok(self.remotes.stat(&url)?),
             None => self.local.stat(path),
+        }
+    }
+
+    fn scan_sizes(&self, path: &Path, each: &mut dyn FnMut(SizeItem)) -> io::Result<()> {
+        if let Some(url) = RemoteUrl::from_path(path) {
+            for entry in self.remotes.list(&url)? {
+                each(SizeItem::from(entry));
+            }
+            Ok(())
+        } else {
+            self.local.scan_sizes(path, each)
         }
     }
 

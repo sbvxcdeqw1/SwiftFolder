@@ -24,11 +24,12 @@ pub(crate) enum BenchArg {
 )]
 pub(crate) struct Args {
     pub(crate) path: Option<PathBuf>,
+    pub(crate) additional_paths: Vec<PathBuf>,
     pub(crate) bench: Option<BenchArg>,
     pub(crate) bench_out: Option<PathBuf>,
     pub(crate) resident: bool,
     pub(crate) quit: bool,
-    /// Stay in the background without opening a window (used for autostart at Windows sign-in)
+    /// Stay in the background without opening a window
     pub(crate) background: bool,
     /// Open a page instead of a folder (`--home`, or the folder handler got Home / the Recycle Bin)
     pub(crate) page: Option<Page>,
@@ -65,6 +66,7 @@ fn text_args_from(it: impl Iterator<Item = std::ffi::OsString>) -> Vec<String> {
 fn parse_args_from(mut it: impl Iterator<Item = std::ffi::OsString>) -> Args {
     let mut args = Args {
         path: None,
+        additional_paths: Vec::new(),
         bench: None,
         bench_out: None,
         resident: true,
@@ -121,7 +123,14 @@ fn parse_args_from(mut it: impl Iterator<Item = std::ffi::OsString>) -> Args {
             Some(flag) if platform::takeover::is_server_start_arg(flag) => args.embedding = true,
             // An empty argument (`arke.exe ""`, a shortcut with an empty %1) names no folder.
             _ if arg.is_empty() => {}
-            _ => args.path = Some(path_arg(&arg)),
+            _ => {
+                let path = path_arg(&arg);
+                if args.path.is_none() {
+                    args.path = Some(path);
+                } else {
+                    args.additional_paths.push(path);
+                }
+            }
         }
     }
     // Updated in the background with no window open: the next window opens where the settings
@@ -187,6 +196,14 @@ mod arg_tests {
 
     fn parse(args: &[&str]) -> Args {
         parse_args_from(args.iter().map(std::ffi::OsString::from))
+    }
+
+    #[test]
+    fn a_batch_preserves_each_folder_and_its_order() {
+        let args = parse(&[r"C:\first folder", "--new-window", r"D:\second folder"]);
+        assert_eq!(args.path, Some(PathBuf::from(r"C:\first folder")));
+        assert_eq!(args.additional_paths, [PathBuf::from(r"D:\second folder")]);
+        assert!(args.new_window);
     }
 
     /// A folder whose name has a lone surrogate (valid on NTFS, not valid Unicode) no longer

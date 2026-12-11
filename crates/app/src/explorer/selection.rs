@@ -575,10 +575,13 @@ impl Explorer {
             self.toggle_similar(cx);
             return;
         }
-        // Enter on several selected items opens them all, as in File Explorer (#747).
-        // Folders alone keep the old way: Enter enters the one under the cursor.
+        // Several selected folders open side by side as windows. Keep the existing file
+        // opening behavior for mixed selections.
         if self.search.mode || self.selection.len() > 1 {
             let targets = self.menu_targets();
+            if self.open_selected_folders(&targets) {
+                return;
+            }
             let files: Vec<PathBuf> = targets
                 .into_iter()
                 .filter(|(_, is_dir)| !is_dir)
@@ -592,6 +595,14 @@ impl Explorer {
         if let Some(ix) = self.current_cursor() {
             self.open_index(ix, cx);
         }
+    }
+
+    pub(super) fn open_selected_folders(&self, targets: &[(PathBuf, bool)]) -> bool {
+        if targets.len() < 2 || !targets.iter().all(|(_, is_dir)| *is_dir) {
+            return false;
+        }
+        crate::instance::launch_windows(targets.iter().map(|(path, _)| path.clone()).collect());
+        true
     }
 
     /// Ctrl+Enter: opens the folder under the cursor in a new tab.
@@ -684,7 +695,7 @@ impl Explorer {
         }
         if is_dir {
             self.navigate(path, NavKind::New, cx);
-        } else {
+        } else if !self.browse_archive(&path, cx) {
             self.open_file(path, cx);
         }
     }

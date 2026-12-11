@@ -470,6 +470,9 @@ home.recent:
   ru: "Недавние файлы"
   fr: "Fichiers récents"
   ko: "최근 파일"
+home.devices_and_drives:
+  en: Devices and drives
+  ru: "Устройства и диски"
 home.drives:
   en: Drives
   zh-TW: 磁碟

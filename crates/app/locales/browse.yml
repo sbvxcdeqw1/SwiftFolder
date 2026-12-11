@@ -1851,6 +1851,9 @@ col.sort_hint:
   ru: "Shift+щелчок — добавить сортировку по этому столбцу"
   fr: "Shift+clic pour trier aussi par cette colonne"
   ko: "Shift+클릭하면 이 열도 정렬에 추가됩니다"
+list.partial_size:
+  en: Some files could not be counted
+  ru: Часть файлов недоступна для подсчёта
 list.here:
   en: (this folder)
   zh-TW: "（這個資料夾）"

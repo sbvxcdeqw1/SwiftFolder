@@ -613,6 +613,7 @@ pub(in crate::explorer) fn size_cell(
 ) -> impl IntoElement {
     let (text, subtle) = size_text(entry, folder);
     div()
+        .id("size-value")
         .w(crate::prefs::size_width())
         .flex_none()
         .flex()
@@ -622,6 +623,14 @@ pub(in crate::explorer) fn size_cell(
         } else {
             theme::text_muted()
         })
+        .when(
+            matches!(folder, super::super::sizes::FolderSize::Partial(_)),
+            |cell| {
+                cell.tooltip(crate::workspace::tooltip(
+                    t!("list.partial_size").into_owned(),
+                ))
+            },
+        )
         .child(text)
 }
 
@@ -634,6 +643,8 @@ pub(in crate::explorer) fn size_text(
     if entry.is_dir_like() {
         match folder {
             FolderSize::Known { bytes, fresh } => (format_size(bytes), !fresh),
+            FolderSize::Partial(bytes) => (format_size(bytes), true),
+            FolderSize::Unavailable => ("—".to_owned(), true),
             FolderSize::Computing => ("…".to_owned(), true),
             FolderSize::Unknown => (String::new(), false),
         }

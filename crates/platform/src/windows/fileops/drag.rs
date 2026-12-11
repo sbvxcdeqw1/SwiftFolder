@@ -211,8 +211,11 @@ pub fn drag_object_out(
     let source = drag_source::ReturnAware::new(home, after_lost_press);
     let returned = Rc::clone(&source.returned);
     let source: windows::Win32::System::Ole::IDropSource = source.into();
-    // SAFETY: SHDoDragDrop runs on the UI thread, which is OLE-initialized.
-    let effect = unsafe { SHDoDragDrop(None, data, &source, effects) }?;
+    let effect = {
+        let _desktop_hover = desktop_hover::Timer::start();
+        // SAFETY: SHDoDragDrop runs on the UI thread, which is OLE-initialized.
+        unsafe { SHDoDragDrop(None, data, &source, effects) }?
+    };
     if returned.get() {
         return Ok(Some(DragOutcome::Returned));
     }
@@ -223,6 +226,116 @@ pub fn drag_object_out(
     } else {
         None
     })
+}
+
+mod desktop_hover {
+    use std::cell::Cell;
+    use std::time::{Duration, Instant};
+
+    use windows::Win32::Foundation::{HWND, POINT};
+    use windows::Win32::Graphics::Gdi::{
+        GetMonitorInfoW, MONITOR_DEFAULTTONULL, MONITORINFO, MonitorFromPoint,
+    };
+    use windows::Win32::System::Com::{CLSCTX_INPROC_SERVER, CoCreateInstance};
+    use windows::Win32::UI::Input::KeyboardAndMouse::{GetAsyncKeyState, VK_LBUTTON, VK_RBUTTON};
+    use windows::Win32::UI::Shell::{IShellDispatch, Shell};
+    use windows::Win32::UI::WindowsAndMessaging::{GetCursorPos, KillTimer, SetTimer};
+
+    const CORNER_PX: i32 = 8;
+    const DWELL: Duration = Duration::from_millis(450);
+
+    struct Hover {
+        timer: usize,
+        since: Option<Instant>,
+        triggered: bool,
+    }
+
+    thread_local! {
+        static HOVER: Cell<Option<Hover>> = const { Cell::new(None) };
+    }
+
+    pub(super) struct Timer(usize);
+
+    impl Timer {
+        pub(super) fn start() -> Option<Self> {
+            // SAFETY: this timer dispatches the callback on the current (OLE drag) thread.
+            let id = unsafe { SetTimer(None, 0, 50, Some(tick)) };
+            if id == 0 {
+                return None;
+            }
+            HOVER.set(Some(Hover {
+                timer: id,
+                since: None,
+                triggered: false,
+            }));
+            Some(Self(id))
+        }
+    }
+
+    impl Drop for Timer {
+        fn drop(&mut self) {
+            HOVER.set(None);
+            // SAFETY: this is the timer ID returned on this thread by SetTimer.
+            let _ = unsafe { KillTimer(None, self.0) };
+        }
+    }
+
+    unsafe extern "system" fn tick(_: HWND, _: u32, id: usize, _: u32) {
+        let show = HOVER.with(|state| {
+            let Some(mut hover) = state.take() else {
+                return false;
+            };
+            let mut show = false;
+            if hover.timer == id && !hover.triggered {
+                if button_held() && cursor_in_corner() {
+                    show = hover.since.get_or_insert_with(Instant::now).elapsed() >= DWELL;
+                    hover.triggered = show;
+                } else {
+                    hover.since = None;
+                }
+            }
+            state.set(Some(hover));
+            show
+        });
+        if show {
+            // SAFETY: the drag loop runs on a COM-initialized thread. Shell takes no inputs.
+            if let Ok(shell) =
+                unsafe { CoCreateInstance::<_, IShellDispatch>(&Shell, None, CLSCTX_INPROC_SERVER) }
+            {
+                // SAFETY: this is a live shell automation object on its creating thread.
+                let _ = unsafe { shell.MinimizeAll() };
+            }
+        }
+    }
+
+    fn button_held() -> bool {
+        // SAFETY: both argument values are valid mouse virtual keys.
+        unsafe {
+            GetAsyncKeyState(i32::from(VK_LBUTTON.0)) < 0
+                || GetAsyncKeyState(i32::from(VK_RBUTTON.0)) < 0
+        }
+    }
+
+    fn cursor_in_corner() -> bool {
+        let mut cursor = POINT::default();
+        // SAFETY: cursor is a valid out pointer.
+        if unsafe { GetCursorPos(&raw mut cursor) }.is_err() {
+            return false;
+        }
+        // SAFETY: cursor is a screen point; a missing monitor is returned as null.
+        let monitor = unsafe { MonitorFromPoint(cursor, MONITOR_DEFAULTTONULL) };
+        let mut info = MONITORINFO {
+            cbSize: size_of::<MONITORINFO>() as u32,
+            ..Default::default()
+        };
+        // SAFETY: info is writable and its size field describes the entire buffer.
+        if monitor.is_invalid() || !unsafe { GetMonitorInfoW(monitor, &raw mut info) }.as_bool() {
+            return false;
+        }
+        let screen = info.rcMonitor;
+        (screen.right - CORNER_PX..screen.right).contains(&cursor.x)
+            && (screen.bottom - CORNER_PX..screen.bottom).contains(&cursor.y)
+    }
 }
 
 /// The Arke window the drag started in: the one holding the mouse since the press. A press on a

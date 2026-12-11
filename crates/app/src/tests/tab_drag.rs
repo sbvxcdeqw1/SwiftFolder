@@ -104,7 +104,10 @@ fn dragging_a_tab_out_of_the_window_opens_it_in_a_new_window(cx: &mut TestAppCon
     let (ws, cx) = setup_workspace(cx, fs, r"C:\a");
     let first = ws.update(cx, |ws, _| ws.active_view().clone());
     wait_until(cx, &first, "a", loaded(r"C:\a"));
-    with_settings(cx, |s| assert!(s.single_window, "on by default"));
+    cx.update(|_, cx| {
+        crate::settings::SettingsStore::global(cx)
+            .update(cx, |s, cx| s.update(|st| st.single_window = true, cx));
+    });
 
     // The only tab: dropped outside, nothing happens.
     start_tab_drag(cx, "tab-0");

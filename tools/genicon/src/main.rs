@@ -92,7 +92,9 @@ fn main() {
         let file = std::fs::File::create(root.join(name)).expect("write PNG");
         image.write_png(file).expect("write PNG");
     }
-    installer_images(&tree);
+    if args.first().map(String::as_str) != Some("--app-only") {
+        installer_images(&tree);
+    }
     println!("generated {}", root.display());
 }
 

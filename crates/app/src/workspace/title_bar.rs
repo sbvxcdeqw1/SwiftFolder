@@ -179,6 +179,34 @@ impl Workspace {
     /// The window's title row with the tab strip in it (see the module docs), over the panes or
     /// the page the active tab shows.
     pub(super) fn render_title_tabs(&self, window: &Window, cx: &mut Context<Self>) -> AnyElement {
+        if Self::tabs_hidden(cx) {
+            let title = self.window_title(cx);
+            let ops = self
+                .active_view()
+                .clone()
+                .update(cx, |e, cx| e.render_title_ops(window, cx));
+            return div()
+                .id("title-row")
+                .flex()
+                .flex_none()
+                .items_center()
+                .h(theme::h_bar())
+                .child(
+                    drag_area("title-drag", cx)
+                        .flex_1()
+                        .min_w_0()
+                        .h_full()
+                        .flex()
+                        .items_center()
+                        .pl(theme::s_12())
+                        .child(div().truncate().child(title)),
+                )
+                .children(ops)
+                .child(Self::title_settings(cx.entity().downgrade()))
+                .child(crate::explorer::caption_buttons(window))
+                .pr(theme::s_8())
+                .into_any_element();
+        }
         let cells = self.strip.title.clone();
         let fold = self.title_fold();
         let edges = tabstrip::StripEdges::of(&self.strip.scroll);
@@ -284,22 +312,20 @@ impl Workspace {
             // After the window's gap before the paper (`theme::sidebar_width`).
             .pl(theme::s_8())
             .child(crate::brand::sidebar_mark())
-            .child(
-                crate::components::IconButton::new(
-                    "title-settings",
-                    Icon::Settings,
-                    t!("settings.title"),
-                )
-                .into_div()
-                .aria_keyshortcuts("Ctrl+,")
-                .tooltip_below(t!("settings.title").into_owned())
-                .on_click(move |_: &ClickEvent, window, cx| {
-                    let _ = ws.update(cx, |this, cx| {
-                        this.open_settings(&super::OpenSettings, window, cx);
-                    });
-                }),
-            )
+            .child(Self::title_settings(ws))
             .into_any_element()
+    }
+
+    fn title_settings(ws: gpui::WeakEntity<Self>) -> impl IntoElement {
+        crate::components::IconButton::new("title-settings", Icon::Settings, t!("settings.title"))
+            .into_div()
+            .aria_keyshortcuts("Ctrl+,")
+            .tooltip_below(t!("settings.title").into_owned())
+            .on_click(move |_: &ClickEvent, window, cx| {
+                let _ = ws.update(cx, |this, cx| {
+                    this.open_settings(&super::OpenSettings, window, cx);
+                });
+            })
     }
 
     /// "+" right after the last tab: a new tab, as Ctrl+T.

@@ -246,12 +246,13 @@ impl Sidebar {
         places: &[crate::shell::Place],
         cx: &mut Context<Self>,
     ) -> Vec<AnyElement> {
+        let tree_navigation = Workspace::tabs_hidden(cx);
         let settings = &SettingsStore::global(cx).read(cx).settings;
         let this_pc_collapsed = settings.is_collapsed(SidebarSection::ThisPc);
         let this_pc_hidden = settings.is_hidden(SidebarSection::ThisPc);
         let network_collapsed = settings.is_collapsed(SidebarSection::Network);
         let network_hidden = settings.is_hidden(SidebarSection::Network);
-        let shelf_hidden = settings.is_hidden(SidebarSection::Shelf);
+        let shelf_hidden = tree_navigation || settings.is_hidden(SidebarSection::Shelf);
         let favorites_hidden = settings.is_hidden(SidebarSection::Favorites);
         // While the layout editor is open, a hidden section keeps its place, faded.
         let editing = crate::layout::marks::on();
@@ -261,7 +262,7 @@ impl Sidebar {
         let mut starts: Vec<(Item, usize)> = Vec::new();
         for section in sections {
             starts.push((*section, items.len()));
-            let rule = !items.is_empty() || below_tabs;
+            let rule = !tree_navigation && (!items.is_empty() || below_tabs);
             match section {
                 Item::Home => {
                     if let Some(row) = self.render_home_button(true, cx) {
@@ -281,7 +282,12 @@ impl Sidebar {
                         }
                     }
                     let offset = items.len();
-                    let (pins, start) = self.render_pins(current, rule || home_above, offset, cx);
+                    let (pins, start) = self.render_pins(
+                        current,
+                        rule || (!tree_navigation && home_above),
+                        offset,
+                        cx,
+                    );
                     items.extend(pins);
                     // The Shelf's rows, under the favorites unless they are folded (#648) or it
                     // is hidden (#323).
@@ -473,7 +479,18 @@ impl Sidebar {
             self.reveal_row(row, below);
         }
         let current = self.here(cx);
-        let places = Arc::clone(&view.read(cx).places);
+        let mut places = Arc::clone(&view.read(cx).places);
+        if SettingsStore::global(cx).read(cx).settings.hide_phones
+            && places
+                .iter()
+                .any(|place| place.kind == crate::shell::PlaceKind::Phone)
+        {
+            places = places
+                .iter()
+                .filter(|place| place.kind != crate::shell::PlaceKind::Phone)
+                .cloned()
+                .collect();
+        }
         // Places (pins, This PC, Network) and the vertical tab list each scroll on their own. When
         // they don't both fit, the tab list gives way first, down to three tabs, so opening many
         // tabs doesn't squeeze the places; only then do the places shrink too. The tabs never

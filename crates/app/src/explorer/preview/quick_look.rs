@@ -453,6 +453,8 @@ impl PreviewPane {
         use crate::workspace::TooltipBelowExt as _;
         let name = SharedString::from(arke_core::tree::leaf(&preview.entry.name).to_owned());
         let is_dir = preview.entry.is_dir_like();
+        let extract = !arke_core::remote::is_remote(&preview.path)
+            && matches!(&preview.body, PreviewBody::Archive(_));
         div()
             .h(theme::h_bar())
             .flex_none()
@@ -493,6 +495,10 @@ impl PreviewPane {
                     .flex_none()
                     .items_center()
                     .gap(theme::s_4())
+                    .when(extract, |d| {
+                        d.child(Self::archive_extract_button(false, cx))
+                            .child(Self::archive_extract_button(true, cx))
+                    })
                     .child(open_button(
                         "ql-open",
                         false,
@@ -544,6 +550,24 @@ impl PreviewPane {
                         cx.listener(|_, _: &ClickEvent, _, cx| cx.emit(PreviewEvent::CloseLook)),
                     )),
             )
+    }
+
+    fn archive_extract_button(here: bool, cx: &mut Context<Self>) -> impl IntoElement {
+        let (id, label) = if here {
+            ("archive-extract-here", t!("menu.extract_here"))
+        } else {
+            ("archive-extract-folder", t!("menu.extract_to_folder"))
+        };
+        crate::components::Button::new(id, label).on_click(cx.listener(
+            move |this, _: &ClickEvent, _, cx| {
+                if let Some(preview) = &this.preview {
+                    cx.emit(PreviewEvent::Extract {
+                        path: preview.path.clone(),
+                        here,
+                    });
+                }
+            },
+        ))
     }
 
     /// The details line under the name: kind, size and what matters for this kind (dimensions,
