@@ -131,7 +131,8 @@ fn nested_write_only_recomputes_the_affected_subtree(cx: &mut TestAppContext) {
 
     let reads = fs.read_dir_calls();
     let deep = Path::new(r"C:\sizes\changed\deep");
-    fs.insert_dir(deep, vec![file("a", 1024)]);
+    // insert_dir appends entries. Replace the existing file as a real write would.
+    fs.add_file(deep, "a", 1024);
     fs.emit_changed(deep, &["a"]);
     wait_until(cx, &view, "only changed size", |v| {
         v.folder_size("changed") == known(1024)

@@ -3,7 +3,7 @@
   #error Pass /DSourceExe=<path to SwiftFolder.exe>
 #endif
 #ifndef AppVersion
-  #define AppVersion "0.12.5"
+  #define AppVersion "0.12.6"
 #endif
 
 [Setup]

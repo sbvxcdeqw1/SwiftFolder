@@ -29,6 +29,7 @@ struct FakeHost {
     background_blocked: AtomicBool,
     /// The channels the app asked GitHub about.
     checks: Mutex<Vec<Channel>>,
+    offered_rc: bool,
     downloads: Mutex<Vec<Asked>>,
     applied: Mutex<Vec<(PathBuf, Launch)>>,
     discarded: Mutex<Vec<PathBuf>>,
@@ -37,7 +38,7 @@ struct FakeHost {
 impl Host for FakeHost {
     fn check(&self, channel: Channel) -> Result<Option<Release>, UpdateError> {
         self.checks.lock().push(channel);
-        Ok(None)
+        Ok((self.offered_rc && channel >= Channel::Rc).then(|| release("99.0.0-rc.1")))
     }
 
     fn can_update(&self) -> bool {
@@ -121,9 +122,17 @@ fn downloaded(version: &str) -> PathBuf {
 }
 
 fn fake_host(cx: &mut VisualTestContext) -> Arc<FakeHost> {
-    let host = Arc::new(FakeHost::default());
+    fake_host_with_feed(cx, FakeHost::default())
+}
+
+fn fake_host_with_feed(cx: &mut VisualTestContext, feed: FakeHost) -> Arc<FakeHost> {
+    let host = Arc::new(feed);
     let dyn_host: Arc<dyn Host> = Arc::clone(&host) as Arc<dyn Host>;
-    cx.update(|_, cx| update_quiet::set_host_for_test(dyn_host, cx));
+    cx.update(|_, cx| {
+        update_quiet::set_host_for_test(dyn_host, cx);
+        // SwiftFolder defaults to manual checks. Exercise the opt-in workflow.
+        SettingsStore::global(cx).update(cx, |s, cx| s.update(|st| st.update_auto = true, cx));
+    });
     host
 }
 
@@ -391,7 +400,14 @@ fn switching_the_channel_drops_a_download_it_doesnt_offer(cx: &mut TestAppContex
     let fs = FakeFs::new();
     fs.insert_dir(r"C:\o", vec![file("a.txt", 1)]);
     let (_ws, cx) = setup_workspace(cx, fs, r"C:\o");
-    let host = fake_host(cx);
+    // An empty response would mean the RC had been withdrawn, even on nightly.
+    let host = fake_host_with_feed(
+        cx,
+        FakeHost {
+            offered_rc: true,
+            ..Default::default()
+        },
+    );
     cx.update(|_, cx| {
         SettingsStore::global(cx).update(cx, |s, cx| {
             s.update(|st| st.update_channel_choice = Some(Channel::Rc), cx);
@@ -406,6 +422,8 @@ fn switching_the_channel_drops_a_download_it_doesnt_offer(cx: &mut TestAppContex
         crate::update::channel_changed(Channel::Nightly, cx);
     });
     cx.run_until_parked();
+    wait_for_check(&host);
+    wait_for_feed(cx);
     assert!(host.discarded.lock().is_empty(), "nightly offers RCs too");
     assert!(matches!(state(cx), UpdateState::Ready(..)));
 
@@ -468,14 +486,21 @@ fn switching_the_channel_stops_a_download_it_doesnt_offer(cx: &mut TestAppContex
     check_finds(cx, "99.0.0-rc.1");
     host.report(Report::Progress(10, 100));
     cx.run_until_parked();
-    cx.update(|_, cx| crate::update::channel_changed(Channel::Stable, cx));
-    cx.run_until_parked();
+    cx.update(|_, cx| {
+        SettingsStore::global(cx).update(cx, |s, cx| {
+            s.update(|st| st.update_channel_choice = Some(Channel::Stable), cx);
+        });
+        crate::update::channel_changed(Channel::Stable, cx);
+    });
+    wait_for_check(&host);
+    wait_for_feed(cx);
     assert!(host.downloads.lock()[0].stop.load(Ordering::Relaxed));
-    assert!(matches!(state(cx), UpdateState::Idle));
+    assert_eq!(*host.checks.lock(), [Channel::Stable]);
+    assert!(matches!(state(cx), UpdateState::UpToDate));
     // What the stopped download still reports doesn't count.
     host.report(Report::Done(Ok(downloaded("99.0.0-rc.1"))));
     cx.run_until_parked();
-    assert!(matches!(state(cx), UpdateState::Idle));
+    assert!(matches!(state(cx), UpdateState::UpToDate));
 }
 
 /// With automatic updates off nothing downloads by itself: the notice offers it, as before.
@@ -496,7 +521,11 @@ fn with_automatic_updates_off_it_is_offered_by_hand(cx: &mut TestAppContext) {
 fn fake_host_app(cx: &mut TestAppContext) -> Arc<FakeHost> {
     let host = Arc::new(FakeHost::default());
     let dyn_host: Arc<dyn Host> = Arc::clone(&host) as Arc<dyn Host>;
-    cx.update(|cx| update_quiet::set_host_for_test(dyn_host, cx));
+    cx.update(|cx| {
+        update_quiet::set_host_for_test(dyn_host, cx);
+        // SwiftFolder defaults to manual checks. Exercise the opt-in workflow.
+        SettingsStore::global(cx).update(cx, |s, cx| s.update(|st| st.update_auto = true, cx));
+    });
     host
 }
 
@@ -758,6 +787,18 @@ fn turning_automatic_updates_on_checks_right_away(cx: &mut TestAppContext) {
     wait_for_check(&host);
     let channel = cx.update(|cx| SettingsStore::global(cx).read(cx).settings.update_channel());
     assert_eq!(*host.checks.lock(), [channel]);
+}
+
+fn wait_for_feed(cx: &mut VisualTestContext) {
+    let deadline = std::time::Instant::now() + Duration::from_secs(5);
+    while matches!(state(cx), UpdateState::Checking) {
+        assert!(
+            std::time::Instant::now() < deadline,
+            "channel check timed out"
+        );
+        std::thread::yield_now();
+        cx.run_until_parked();
+    }
 }
 
 /// Waits for the check thread to reach the fake host.

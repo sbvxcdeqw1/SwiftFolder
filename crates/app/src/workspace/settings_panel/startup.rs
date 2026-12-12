@@ -148,24 +148,41 @@ fn admin_line(row: AnyElement, on: bool, cx: &App) -> AnyElement {
 
 /// Win+E too: a line of "Open folders in Arke", which it turns on.
 pub(super) fn win_e(p: &Page<'_>, _: &mut Context<SettingsPanel>) -> AnyElement {
-    unless_portable(sub_row_with(
-        t!("settings.win_e"),
-        Some(t!("settings.win_e_desc")),
-        // Off while Arke doesn't open folders, whatever was chosen before: it does nothing then
-        // (#34). The choice is kept for when folders open in Arke again.
-        switch(
-            "win-e",
-            p.s.win_e_opens_arke && p.s.open_folders_in_arke,
-            |st| {
-                st.win_e_opens_arke = !(st.win_e_opens_arke && st.open_folders_in_arke);
-                // Only means something while Arke opens folders.
-                if st.win_e_opens_arke {
-                    st.open_folders_in_arke = true;
+    div()
+        .flex()
+        .flex_col()
+        .child(unless_portable(sub_row_with(
+            t!("settings.win_e"),
+            Some(t!("settings.win_e_desc")),
+            // Off while Arke doesn't open folders, whatever was chosen before: it does nothing then
+            // (#34). The choice is kept for when folders open in Arke again.
+            switch(
+                "win-e",
+                p.s.win_e_opens_arke && p.s.open_folders_in_arke,
+                |st| {
+                    st.win_e_opens_arke = !(st.win_e_opens_arke && st.open_folders_in_arke);
+                    // Only means something while Arke opens folders.
+                    if st.win_e_opens_arke {
+                        st.open_folders_in_arke = true;
+                        st.keep_running = true;
+                    }
+                },
+            ),
+        )))
+        .child(sub_row_with(
+            "Выбирать файлы для загрузки в SwiftFolder".into(),
+            Some(
+                "Для стандартных окон «Открыть». Включает работу в фоне. Выбор одного файла."
+                    .into(),
+            ),
+            switch("pick-uploads", p.s.pick_uploads && p.s.keep_running, |st| {
+                st.pick_uploads = !(st.pick_uploads && st.keep_running);
+                if st.pick_uploads {
                     st.keep_running = true;
                 }
-            },
-        ),
-    ))
+            }),
+        ))
+        .into_any_element()
 }
 
 /// The Start menu shortcut; not shown for an installed copy, whose installer made one.

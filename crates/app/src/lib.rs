@@ -108,6 +108,8 @@ mod recycle_bin;
 mod redraw;
 mod remote_shell;
 mod resident;
+#[cfg(windows)]
+mod upload;
 mod resident_service;
 mod saved_workspaces;
 mod search_history;
@@ -550,6 +552,8 @@ fn app_main(mut args: Args) {
             follow_autostart_setting(&store, &services, cx);
             follow_takeover_setting(&store, &services, cx);
             follow_win_e_hook(&store, &services, cx);
+            #[cfg(windows)]
+            upload::follow(&store, &services, cx);
         }
         // The key that brings Arke forward from any program (#293); none is set by default.
         if bench.is_none() {

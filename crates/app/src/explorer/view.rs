@@ -180,6 +180,86 @@ fn accept_drops_into(
 }
 
 impl Explorer {
+    pub(super) fn picking_upload(&self) -> bool {
+        #[cfg(windows)]
+        {
+            self.upload.is_some()
+        }
+        #[cfg(not(windows))]
+        {
+            false
+        }
+    }
+
+    #[cfg(not(windows))]
+    fn upload_bar(&self, _: &mut Context<Self>) -> Option<AnyElement> {
+        None
+    }
+
+    #[cfg(windows)]
+    fn upload_bar(&self, cx: &mut Context<Self>) -> Option<AnyElement> {
+        let picker = self.upload.as_ref()?;
+        let targets = self.menu_targets();
+        let file = match targets.as_slice() {
+            [(path, false)] => Some(path.clone()),
+            _ => None,
+        };
+        let name = file
+            .as_deref()
+            .and_then(Path::file_name)
+            .map(|s| s.to_string_lossy().into_owned())
+            .unwrap_or_else(|| "Выберите один файл".into());
+        Some(
+            div()
+                .flex()
+                .items_center()
+                .gap_2()
+                .px_3()
+                .py_2()
+                .border_t_1()
+                .border_color(theme::line())
+                .child(
+                    div()
+                        .flex_1()
+                        .overflow_hidden()
+                        .child(format!("{}  ·  {}", picker.dialog.title, name)),
+                )
+                .child(
+                    div()
+                        .id("upload-confirm")
+                        .px_3()
+                        .py_1()
+                        .rounded_md()
+                        .bg(theme::signal())
+                        .text_color(theme::on_signal())
+                        .child("Открыть")
+                        .when(file.is_none(), |el| el.opacity(0.45))
+                        .when_some(file, |el, path| {
+                            el.cursor_pointer()
+                                .on_click(cx.listener(move |this, _, _, cx| {
+                                    if let Some(p) = &this.upload {
+                                        p.submit(&path, cx);
+                                    }
+                                }))
+                        }),
+                )
+                .child(
+                    div()
+                        .id("upload-back")
+                        .px_2()
+                        .py_1()
+                        .cursor_pointer()
+                        .child("Стандартное окно")
+                        .on_click(cx.listener(|this, _, window, _| {
+                            if let Some(p) = &this.upload {
+                                p.dialog.focus();
+                            }
+                            window.remove_window();
+                        })),
+                )
+                .into_any_element(),
+        )
+    }
     /// Floating layers over the list: path bar menus, context menu, Quick Look.
     fn render_floating(&mut self, window: &mut Window, cx: &mut Context<Self>) -> Vec<AnyElement> {
         [
@@ -354,7 +434,8 @@ impl Render for Explorer {
                                     // The status row under the list (`status_chip.rs`, #528):
                                     // the preview pane beside it runs to the paper's bottom,
                                     // its divider and details with it.
-                                    .children(self.render_status_row(cx)),
+                                    .children(self.render_status_row(cx))
+                                    .children(self.upload_bar(cx)),
                             )
                             .children(self.render_preview_appearing(window, cx)),
                     )

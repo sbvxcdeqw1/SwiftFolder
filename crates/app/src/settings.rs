@@ -999,6 +999,7 @@ pub(crate) struct Settings {
     /// With `open_folders_in_arke`, Win+E and File Explorer started from the taskbar or Start
     /// (the same verb) open Arke too. Off: File Explorer started on purpose stays File Explorer.
     pub(crate) win_e_opens_arke: bool,
+    pub(crate) pick_uploads: bool,
     /// One window: folders from other programs (#11), Win+E and Arke started again open as a tab
     /// in the window used last instead of a window of their own. "Open in new window" still opens
     /// one. Before 0.7 `open_external_in_tab` (see [`Settings::migrate_single_window`]).
@@ -1262,6 +1263,7 @@ impl Default for Settings {
             keep_running: true,
             open_folders_in_arke: false,
             win_e_opens_arke: false,
+            pick_uploads: false,
             single_window: false,
             nav_scope: NavScope::AcrossTabs,
             swipe_nav: true,
@@ -2460,9 +2462,12 @@ mod tests {
 
     /// Settings from before 0.5 get the new near-black dark theme; the gray one is a choice.
     #[test]
-    fn dark_shade_defaults_to_black() {
+    fn dark_shade_defaults_to_gray_and_respects_explicit_black() {
         let old = parse_settings(br#"{"theme": "dark"}"#, Path::new("settings.json")).unwrap();
-        assert_eq!(old.dark_shade, DarkShade::Black);
+        assert_eq!(old.dark_shade, DarkShade::Gray);
+        let black =
+            parse_settings(br#"{"dark_shade": "black"}"#, Path::new("settings.json")).unwrap();
+        assert_eq!(black.dark_shade, DarkShade::Black);
         let gray =
             parse_settings(br#"{"dark_shade": "gray"}"#, Path::new("settings.json")).unwrap();
         assert_eq!(gray.dark_shade, DarkShade::Gray);
@@ -3817,7 +3822,7 @@ mod tests {
         assert_eq!(old.menu_pin_owners["x"], "");
         assert_eq!(old.version, SETTINGS_VERSION, "migrated to this version");
         let current = read(
-            br#"{"version": 2, "open_external_in_tab": false, "menu_pin_owners": {"x": "-"}}"#,
+            br#"{"version": 2, "single_window": true, "open_external_in_tab": false, "menu_pin_owners": {"x": "-"}}"#,
         );
         assert!(current.single_window);
         assert_eq!(current.menu_pin_owners["x"], "-");

@@ -158,7 +158,7 @@ pub(crate) struct Asked {
 }
 
 impl Asked {
-    const fn folder(path: PathBuf) -> Self {
+    pub(crate) const fn folder(path: PathBuf) -> Self {
         Self {
             target: Target::Folder(path),
             select: Vec::new(),

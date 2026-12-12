@@ -883,6 +883,8 @@ impl RowFold {
 
 pub(crate) struct Explorer {
     pub(crate) services: Services,
+    #[cfg(windows)]
+    pub(crate) upload: Option<crate::upload::Picker>,
     events_tx: flume::Sender<AppEvent>,
     dir_service: DirService,
     /// The search below this folder or across the PC (`search.rs` keeps it).
@@ -1298,6 +1300,8 @@ impl Explorer {
 
         let mut this = Self {
             services,
+            #[cfg(windows)]
+            upload: None,
             events_tx,
             dir_service,
             search: search::Search::new(search),

@@ -25,7 +25,7 @@
 //! - Sorting by size uses these values for folders (`Explorer::ensure_sorted`); any change bumps
 //!   `rev` so the list re-sorts.
 
-use std::collections::{HashMap, HashSet, VecDeque};
+use std::collections::{BTreeMap, HashMap, HashSet, VecDeque};
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 use std::sync::{Arc, OnceLock, Weak};
@@ -75,7 +75,7 @@ impl Known {
 /// Folder sizes shared by all windows, tabs and their background walks.
 #[derive(Default)]
 pub(crate) struct SharedSizes {
-    known: Arc<Mutex<HashMap<String, Known>>>,
+    known: Arc<Mutex<BTreeMap<String, Known>>>,
     watches: Mutex<VecDeque<SizeWatch>>,
     /// Walks running right now.
     walking: Mutex<usize>,
@@ -251,7 +251,7 @@ impl SharedSizes {
     }
 
     fn watcher_changed(
-        known: &Mutex<HashMap<String, Known>>,
+        known: &Mutex<BTreeMap<String, Known>>,
         root: &str,
         state: &WatchState,
         event: WatchEvent,
@@ -271,18 +271,24 @@ impl SharedSizes {
             let mut known = known.lock();
             let mut changed_rows = false;
             if let Some(paths) = paths {
+                let mut seen = HashSet::with_capacity(paths.len());
                 for path in paths {
                     let changed = key(&path);
-                    // A change to a directory may have moved or replaced cached descendants.
-                    if known.contains_key(&changed) {
-                        for (path, value) in known.iter_mut() {
-                            if key_within(path, &changed) {
-                                value.outdated = true;
-                                changed_rows |= path != root && key_within(path, root);
-                            }
+                    if !seen.insert(changed.clone()) {
+                        continue;
+                    }
+                    // A parent can be absent while its descendants are still cached.
+                    // Ordered keys limit this scan to the changed prefix, even on a rename.
+                    for (candidate, value) in known
+                        .range_mut(changed.clone()..)
+                        .take_while(|(candidate, _)| candidate.starts_with(&changed))
+                    {
+                        if key_within(candidate, &changed) {
+                            value.outdated = true;
+                            changed_rows |= candidate != root && key_within(candidate, root);
                         }
                     }
-                    for parent in path.ancestors() {
+                    for parent in path.ancestors().skip(1) {
                         let parent = key(parent);
                         if let Some(value) = known.get_mut(&parent) {
                             value.outdated = true;
@@ -330,6 +336,10 @@ impl SharedSizes {
             self.walk_done
                 .wait_for(&mut walking, Duration::from_millis(250));
         }
+        // Cancellation can race with the final wake-up or precede the request.
+        if cancel.load(Ordering::Relaxed) {
+            return None;
+        }
         *walking += 1;
         drop(walking);
         Some(WalkSlot(self))
@@ -347,6 +357,10 @@ impl SharedSizes {
             return Some(known.bytes);
         }
         let slot = self.walk_slot(cancel)?;
+        // A list worker can populate this entry while the preview waits for a slot.
+        if let Some(known) = self.reusable(path, modified) {
+            return Some(known.bytes);
+        }
         let path_key = key(path);
         let watch =
             self.watches.lock().iter().rev().find_map(|watch| {
@@ -364,7 +378,6 @@ impl SharedSizes {
                 stamp,
             );
         })?;
-        drop(slot);
         self.put_measured(
             path.to_path_buf(),
             size.bytes,
@@ -372,6 +385,7 @@ impl SharedSizes {
             modified,
             stamp,
         );
+        drop(slot);
         Some(size.bytes)
     }
 }
@@ -1244,6 +1258,13 @@ mod tests {
     use std::sync::atomic::AtomicUsize;
 
     #[test]
+    fn cancelled_walk_does_not_consume_a_free_slot() {
+        let shared = SharedSizes::default();
+        assert!(shared.walk_slot(&AtomicBool::new(true)).is_none());
+        assert_eq!(*shared.walking.lock(), 0);
+    }
+
+    #[test]
     fn walks_are_limited_app_wide() {
         let shared = Arc::new(SharedSizes::default());
         let running = Arc::new(AtomicUsize::new(0));
@@ -1273,6 +1294,29 @@ mod tests {
             .collect();
         assert!(shared.walk_slot(&AtomicBool::new(true)).is_none());
         drop(held);
+    }
+
+    #[test]
+    fn replacing_uncached_parent_invalidates_only_its_subtree() {
+        let shared = SharedSizes::default();
+        let state = WatchState::default();
+        let root = Path::new(r"C:\work");
+        let parent = root.join("a");
+        let child = parent.join("nested");
+        let sibling = root.join("ab");
+        for path in [root, &child, &sibling] {
+            shared.put(path.to_owned(), 42, false, None);
+        }
+        SharedSizes::watcher_changed(
+            &shared.known,
+            &key(root),
+            &state,
+            WatchEvent::Changed(vec![parent.clone(), parent]),
+        );
+        assert!(shared.reusable(root, None).is_none());
+        assert!(shared.reusable(&child, None).is_none());
+        assert!(shared.reusable(&sibling, None).is_some());
+        assert_eq!(state.changes.lock().paths.len(), 1);
     }
 
     #[test]
