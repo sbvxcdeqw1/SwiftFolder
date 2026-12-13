@@ -239,11 +239,6 @@ pub(crate) fn run_elevated(_exe: &Path, _args: &str) -> io::Result<u32> {
     Err(io::ErrorKind::Unsupported.into())
 }
 
-/// The Windows version: none here.
-pub(crate) fn windows_version() -> Option<(u32, u32, u32)> {
-    None
-}
-
 /// Whether the network connection is metered: not known here, so not.
 pub(crate) fn connection_metered() -> bool {
     false

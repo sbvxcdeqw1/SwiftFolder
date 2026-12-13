@@ -708,7 +708,9 @@ impl Explorer {
     pub(super) fn open_file(&self, path: PathBuf, cx: &mut App) {
         #[cfg(windows)]
         if let Some(picker) = &self.upload {
-            picker.submit(&path, cx);
+            if picker.dialog.kind == arke_platform::windows::upload::PickKind::File {
+                picker.submit(&path, cx);
+            }
             return;
         }
         // Opened files rank first among same-name results in "This PC" search.
@@ -750,9 +752,9 @@ impl Explorer {
     /// takes [`Self::open_file`]'s way.
     pub(in crate::explorer) fn open_files(&self, mut paths: Vec<PathBuf>, cx: &mut App) {
         #[cfg(windows)]
-        if let Some(picker) = &self.upload {
+        if self.upload.is_some() {
             if let [path] = paths.as_slice() {
-                picker.submit(path, cx);
+                self.open_file(path.clone(), cx);
             }
             return;
         }

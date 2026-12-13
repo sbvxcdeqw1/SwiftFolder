@@ -15,7 +15,6 @@ use crate::update_quiet::{self, Applied, Host, Launch, QuitReason, Report};
 /// A download the app asked for, which the test finishes.
 struct Asked {
     release: Release,
-    stop: Arc<AtomicBool>,
     tx: flume::Sender<Report>,
 }
 
@@ -29,7 +28,6 @@ struct FakeHost {
     background_blocked: AtomicBool,
     /// The channels the app asked GitHub about.
     checks: Mutex<Vec<Channel>>,
-    offered_rc: bool,
     downloads: Mutex<Vec<Asked>>,
     applied: Mutex<Vec<(PathBuf, Launch)>>,
     discarded: Mutex<Vec<PathBuf>>,
@@ -38,7 +36,7 @@ struct FakeHost {
 impl Host for FakeHost {
     fn check(&self, channel: Channel) -> Result<Option<Release>, UpdateError> {
         self.checks.lock().push(channel);
-        Ok((self.offered_rc && channel >= Channel::Rc).then(|| release("99.0.0-rc.1")))
+        Ok(None)
     }
 
     fn can_update(&self) -> bool {
@@ -49,12 +47,12 @@ impl Host for FakeHost {
         true
     }
 
-    fn download(&self, release: Release, stop: Arc<AtomicBool>, tx: flume::Sender<Report>) {
+    fn download(&self, release: Release, _stop: Arc<AtomicBool>, tx: flume::Sender<Report>) {
         if self.metered.load(Ordering::Relaxed) {
             let _ = tx.send(Report::Metered);
             return;
         }
-        self.downloads.lock().push(Asked { release, stop, tx });
+        self.downloads.lock().push(Asked { release, tx });
     }
 
     fn installs_silently(&self) -> bool {
@@ -122,11 +120,7 @@ fn downloaded(version: &str) -> PathBuf {
 }
 
 fn fake_host(cx: &mut VisualTestContext) -> Arc<FakeHost> {
-    fake_host_with_feed(cx, FakeHost::default())
-}
-
-fn fake_host_with_feed(cx: &mut VisualTestContext, feed: FakeHost) -> Arc<FakeHost> {
-    let host = Arc::new(feed);
+    let host = Arc::new(FakeHost::default());
     let dyn_host: Arc<dyn Host> = Arc::clone(&host) as Arc<dyn Host>;
     cx.update(|_, cx| {
         update_quiet::set_host_for_test(dyn_host, cx);
@@ -140,15 +134,10 @@ fn state(cx: &mut VisualTestContext) -> UpdateState {
     cx.update(|_, cx| UpdateState::get(cx))
 }
 
-fn channel(cx: &mut VisualTestContext) -> Channel {
-    cx.update(|_, cx| SettingsStore::global(cx).read(cx).settings.update_channel())
-}
-
 /// What the check reports when it finds `version`.
 fn check_finds(cx: &mut VisualTestContext, version: &str) {
-    let channel = channel(cx);
     let found = release(version);
-    cx.update(|_, cx| crate::update::checked(channel, Ok(Some(found)), cx));
+    cx.update(|_, cx| crate::update::checked(Ok(Some(found)), cx));
     cx.run_until_parked();
 }
 
@@ -393,53 +382,6 @@ fn failed_downloads_try_again_then_fall_back(cx: &mut TestAppContext) {
     );
 }
 
-/// Switching to a channel that doesn't offer the downloaded version (an RC, then Stable) drops
-/// it; one the new channel offers stays.
-#[gpui::test]
-fn switching_the_channel_drops_a_download_it_doesnt_offer(cx: &mut TestAppContext) {
-    let fs = FakeFs::new();
-    fs.insert_dir(r"C:\o", vec![file("a.txt", 1)]);
-    let (_ws, cx) = setup_workspace(cx, fs, r"C:\o");
-    // An empty response would mean the RC had been withdrawn, even on nightly.
-    let host = fake_host_with_feed(
-        cx,
-        FakeHost {
-            offered_rc: true,
-            ..Default::default()
-        },
-    );
-    cx.update(|_, cx| {
-        SettingsStore::global(cx).update(cx, |s, cx| {
-            s.update(|st| st.update_channel_choice = Some(Channel::Rc), cx);
-        });
-    });
-    let rc = download_ready(&host, cx, "99.0.0-rc.1");
-
-    cx.update(|_, cx| {
-        SettingsStore::global(cx).update(cx, |s, cx| {
-            s.update(|st| st.update_channel_choice = Some(Channel::Nightly), cx);
-        });
-        crate::update::channel_changed(Channel::Nightly, cx);
-    });
-    cx.run_until_parked();
-    wait_for_check(&host);
-    wait_for_feed(cx);
-    assert!(host.discarded.lock().is_empty(), "nightly offers RCs too");
-    assert!(matches!(state(cx), UpdateState::Ready(..)));
-
-    cx.update(|_, cx| {
-        SettingsStore::global(cx).update(cx, |s, cx| {
-            s.update(|st| st.update_channel_choice = Some(Channel::Stable), cx);
-        });
-        crate::update::channel_changed(Channel::Stable, cx);
-    });
-    cx.run_until_parked();
-    assert_eq!(*host.discarded.lock(), [rc]);
-    assert!(!matches!(state(cx), UpdateState::Ready(..)));
-    quit_as(cx, Some(QuitReason::User));
-    assert!(host.applied().is_empty());
-}
-
 /// A download left from before a restart waits again, unless the channel no longer offers it or
 /// automatic updates were turned off.
 #[gpui::test]
@@ -448,11 +390,6 @@ fn a_download_from_before_a_restart_waits_again(cx: &mut TestAppContext) {
     fs.insert_dir(r"C:\o", vec![file("a.txt", 1)]);
     let (_ws, cx) = setup_workspace(cx, fs, r"C:\o");
     let host = fake_host(cx);
-    cx.update(|_, cx| {
-        SettingsStore::global(cx).update(cx, |s, cx| {
-            s.update(|st| st.update_channel_choice = Some(Channel::Stable), cx);
-        });
-    });
     cx.update(|_, cx| update_quiet::restore(downloaded("99.0.0-rc.1"), cx));
     assert_eq!(
         *host.discarded.lock(),
@@ -469,38 +406,6 @@ fn a_download_from_before_a_restart_waits_again(cx: &mut TestAppContext) {
     assert!(drawn(cx, "update-badge-restart"));
     quit_as(cx, Some(QuitReason::User));
     assert_eq!(host.applied(), [(file, Launch::Nothing)]);
-}
-
-/// Switching to a channel that doesn't offer the version being downloaded stops the download.
-#[gpui::test]
-fn switching_the_channel_stops_a_download_it_doesnt_offer(cx: &mut TestAppContext) {
-    let fs = FakeFs::new();
-    fs.insert_dir(r"C:\o", vec![file("a.txt", 1)]);
-    let (_ws, cx) = setup_workspace(cx, fs, r"C:\o");
-    let host = fake_host(cx);
-    cx.update(|_, cx| {
-        SettingsStore::global(cx).update(cx, |s, cx| {
-            s.update(|st| st.update_channel_choice = Some(Channel::Rc), cx);
-        });
-    });
-    check_finds(cx, "99.0.0-rc.1");
-    host.report(Report::Progress(10, 100));
-    cx.run_until_parked();
-    cx.update(|_, cx| {
-        SettingsStore::global(cx).update(cx, |s, cx| {
-            s.update(|st| st.update_channel_choice = Some(Channel::Stable), cx);
-        });
-        crate::update::channel_changed(Channel::Stable, cx);
-    });
-    wait_for_check(&host);
-    wait_for_feed(cx);
-    assert!(host.downloads.lock()[0].stop.load(Ordering::Relaxed));
-    assert_eq!(*host.checks.lock(), [Channel::Stable]);
-    assert!(matches!(state(cx), UpdateState::UpToDate));
-    // What the stopped download still reports doesn't count.
-    host.report(Report::Done(Ok(downloaded("99.0.0-rc.1"))));
-    cx.run_until_parked();
-    assert!(matches!(state(cx), UpdateState::UpToDate));
 }
 
 /// With automatic updates off nothing downloads by itself: the notice offers it, as before.
@@ -530,8 +435,7 @@ fn fake_host_app(cx: &mut TestAppContext) -> Arc<FakeHost> {
 }
 
 fn ready_in_background(cx: &mut TestAppContext, host: &FakeHost) -> PathBuf {
-    let channel = cx.update(|cx| SettingsStore::global(cx).read(cx).settings.update_channel());
-    cx.update(|cx| crate::update::checked(channel, Ok(Some(release("99.0.0"))), cx));
+    cx.update(|cx| crate::update::checked(Ok(Some(release("99.0.0"))), cx));
     cx.run_until_parked();
     let file = downloaded("99.0.0");
     host.report(Report::Done(Ok(file.clone())));
@@ -556,9 +460,7 @@ fn an_open_window_keeps_it_waiting(cx: &mut TestAppContext) {
     update_quiet::mark_resident(true, false);
     let host = fake_host_app(cx);
     let window = cx.add_empty_window();
-    let channel =
-        window.update(|_, cx| SettingsStore::global(cx).read(cx).settings.update_channel());
-    window.update(|_, cx| crate::update::checked(channel, Ok(Some(release("99.0.0"))), cx));
+    window.update(|_, cx| crate::update::checked(Ok(Some(release("99.0.0"))), cx));
     window.run_until_parked();
     let file = downloaded("99.0.0");
     host.report(Report::Done(Ok(file.clone())));
@@ -612,9 +514,7 @@ fn it_goes_in_a_minute_after_the_last_window_closes(cx: &mut TestAppContext) {
     update_quiet::mark_resident(true, false);
     let host = fake_host_app(cx);
     let window = cx.add_empty_window();
-    let channel =
-        window.update(|_, cx| SettingsStore::global(cx).read(cx).settings.update_channel());
-    window.update(|_, cx| crate::update::checked(channel, Ok(Some(release("99.0.0"))), cx));
+    window.update(|_, cx| crate::update::checked(Ok(Some(release("99.0.0"))), cx));
     window.run_until_parked();
     let file = downloaded("99.0.0");
     host.report(Report::Done(Ok(file.clone())));
@@ -706,8 +606,7 @@ fn no_background_update_without_residency_or_with_an_approval_prompt(cx: &mut Te
 
     update_quiet::mark_resident(true, false);
     host.needs_approval.store(true, Ordering::Relaxed);
-    let channel = cx.update(|cx| SettingsStore::global(cx).read(cx).settings.update_channel());
-    cx.update(|cx| crate::update::checked(channel, Ok(Some(release("99.1.0"))), cx));
+    cx.update(|cx| crate::update::checked(Ok(Some(release("99.1.0"))), cx));
     cx.run_until_parked();
     let setup = PathBuf::from(r"C:\fake\updates\swiftfolder-99.1.0-setup.exe");
     host.report(Report::Done(Ok(setup)));
@@ -733,9 +632,8 @@ fn a_found_update_is_never_available_with_automatic_updates_on(cx: &mut TestAppC
         cx.observe_global::<UpdateState>(move |cx| log.lock().push(UpdateState::get(cx)))
             .detach();
     });
-    let channel = cx.update(|cx| SettingsStore::global(cx).read(cx).settings.update_channel());
     cx.update(|cx| UpdateState::set_for_test(cx, UpdateState::Checking));
-    cx.update(|cx| crate::update::checked(channel, Ok(Some(release("99.0.0"))), cx));
+    cx.update(|cx| crate::update::checked(Ok(Some(release("99.0.0"))), cx));
     cx.run_until_parked();
     host.report(Report::Progress(43, 100));
     cx.run_until_parked();
@@ -785,20 +683,7 @@ fn turning_automatic_updates_on_checks_right_away(cx: &mut TestAppContext) {
         "checking at once"
     );
     wait_for_check(&host);
-    let channel = cx.update(|cx| SettingsStore::global(cx).read(cx).settings.update_channel());
-    assert_eq!(*host.checks.lock(), [channel]);
-}
-
-fn wait_for_feed(cx: &mut VisualTestContext) {
-    let deadline = std::time::Instant::now() + Duration::from_secs(5);
-    while matches!(state(cx), UpdateState::Checking) {
-        assert!(
-            std::time::Instant::now() < deadline,
-            "channel check timed out"
-        );
-        std::thread::yield_now();
-        cx.run_until_parked();
-    }
+    assert_eq!(*host.checks.lock(), [Channel::Stable]);
 }
 
 /// Waits for the check thread to reach the fake host.

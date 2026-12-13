@@ -66,8 +66,8 @@ pub(crate) use rows::flyout_switch;
 #[cfg(windows)]
 pub(in crate::workspace) use rows::card;
 pub(in crate::workspace) use rows::{
-    Ui, card_min_h, choice_with, expander, expander_spoken, group, group_with, row, row_icon,
-    row_text, set, switch, text_button,
+    Ui, card_min_h, expander_spoken, group, group_with, row, row_icon, row_text, set, switch,
+    text_button,
 };
 pub(in crate::workspace) use tiles::{
     Held, OnPick, TileLook, radio_group_with, theme_tiles, tile_with,
@@ -134,8 +134,6 @@ pub(super) enum SettingsEvent {
     WhatsNew(super::whats_new_page::Mode),
     /// Export the settings to the active tab's Downloads folder.
     Export,
-    /// A "Report a problem" button: copying and saving use the active tab's shell and folders.
-    Report(super::report_page::ReportAction),
     /// Appearance › Layout › "Edit layout": leave the page, so a folder's panes and bars are
     /// drawn, and open the layout editor over them.
     EditLayout,
@@ -159,8 +157,6 @@ pub(crate) struct SettingsPanel {
     scroll: ScrollHandle,
     scrollbar_drag: ScrollbarDrag,
     /// The report text box in About › Report a problem, which scrolls inside the page.
-    report_scroll: ScrollHandle,
-    report_scrollbar: ScrollbarDrag,
     /// Accent hex input (`#RRGGBB`).
     accent_input: Entity<TextInput>,
     /// Expanded cards.
@@ -458,7 +454,6 @@ impl Workspace {
             SettingsEvent::Browse(what) => self.browse(*what, window, cx),
             SettingsEvent::WhatsNew(mode) => self.open_whats_new(mode.clone(), window, cx),
             SettingsEvent::Export => self.export_settings(cx),
-            SettingsEvent::Report(action) => self.report(*action, cx),
             SettingsEvent::EditLayout => {
                 // Left as Esc leaves it; the editor needs the pane bar drawn to find its places.
                 if let Some(page) = self.pages.settings.take() {
@@ -714,7 +709,6 @@ impl SettingsPanel {
         // (Search), the views remembered per folder (Sorting).
         subscriptions.extend(crate::redraw::follow(
             Stores::UPDATE
-                | Stores::REPORT
                 | Stores::HOTKEY
                 | Stores::SEARCH_HISTORY
                 | Stores::GLOBAL_SEARCH
@@ -751,8 +745,6 @@ impl SettingsPanel {
             radios: std::array::from_fn(|_| stop_handle(cx)),
             scroll: ScrollHandle::new(),
             scrollbar_drag: ScrollbarDrag::default(),
-            report_scroll: ScrollHandle::new(),
-            report_scrollbar: ScrollbarDrag::default(),
             accent_input,
             // Everything starts collapsed to keep the page short, but a color of the user's own
             // shows its hue strip and code.
@@ -1378,9 +1370,9 @@ impl SettingsPanel {
         self.accent_input.clone()
     }
 
-    /// Vertical scroll offsets of the page and of the report text box.
-    pub(crate) fn scroll_for_test(&self) -> (Pixels, Pixels) {
-        (self.scroll.offset().y, self.report_scroll.offset().y)
+    /// Vertical scroll offset of the page.
+    pub(crate) fn scroll_for_test(&self) -> Pixels {
+        self.scroll.offset().y
     }
 
     /// The open dropdown's list as placed on the screen (physical pixels), once placed.

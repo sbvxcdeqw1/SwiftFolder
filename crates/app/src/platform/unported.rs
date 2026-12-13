@@ -176,11 +176,6 @@ pub(crate) mod takeover {
     /// "Fix" for programs run as administrator: never shown here, nothing to do.
     pub(crate) fn fix_admin_programs(_cx: &mut App) {}
 
-    /// Who handles folders now, for a bug report: no registration to describe here.
-    pub(crate) fn describe_registration() -> Vec<String> {
-        Vec::new()
-    }
-
     /// Keeps the registration in step with the setting: there is none to keep here.
     pub(crate) fn follow_registration(
         _store: &Entity<SettingsStore>,

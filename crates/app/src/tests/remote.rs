@@ -105,6 +105,31 @@ fn the_wrapped_shell_answers_like_the_local_one() {
     assert!(!recent);
 }
 
+#[test]
+fn the_wrapped_shell_passes_local_files_to_notepad() {
+    let local = Arc::new(FakeShell::default());
+    let shell = crate::remote_shell::RemoteShell::new(
+        Arc::clone(&local) as Arc<dyn Shell>,
+        crate::remote_shell::test_remotes(),
+    );
+    std::thread::spawn(move || {
+        shell.open_in_notepad(Path::new(r"E:\pj\AGENTS.md")).unwrap();
+        let remote = arke_core::remote::RemoteUrl::parse_input("sftp://example.invalid/AGENTS.md")
+            .unwrap()
+            .to_path();
+        assert!(matches!(
+            shell.open_in_notepad(&remote),
+            Err(ShellError::NotOnRemote)
+        ));
+    })
+    .join()
+    .unwrap();
+    assert_eq!(
+        *local.notepad_opened.lock(),
+        [PathBuf::from(r"E:\pj\AGENTS.md")]
+    );
+}
+
 #[gpui::test]
 fn adds_an_sftp_location_and_works_in_it(cx: &mut TestAppContext) {
     let (root, _root) = temp_dir("root");

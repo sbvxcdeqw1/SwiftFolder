@@ -170,9 +170,9 @@ pub(super) fn win_e(p: &Page<'_>, _: &mut Context<SettingsPanel>) -> AnyElement 
             ),
         )))
         .child(sub_row_with(
-            "Выбирать файлы для загрузки в SwiftFolder".into(),
+            "Выбирать файлы и папки в SwiftFolder".into(),
             Some(
-                "Для стандартных окон «Открыть». Включает работу в фоне. Выбор одного файла."
+                "Для поддерживаемых окон «Открыть» и выбора папки. Включает работу в фоне."
                     .into(),
             ),
             switch("pick-uploads", p.s.pick_uploads && p.s.keep_running, |st| {

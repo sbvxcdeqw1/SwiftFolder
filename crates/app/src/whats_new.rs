@@ -1,8 +1,7 @@
 //! What's new: which release notes to show, and when.
 //!
-//! The notes come from the changelogs built into the exe (`CHANGELOG.md`, `.zh-TW.md`,
-//! `.zh-CN.md`), in the UI language, so the page works offline and matches this build exactly. An
-//! RC or nightly build also carries its pending changesets (`build.rs`), since its changes aren't in
+//! The notes come from the SwiftFolder changelogs built into the exe, so the page works offline.
+//! An RC or nightly build also carries its pending changesets (`build.rs`), since its changes aren't in
 //! the changelogs yet.
 //!
 //! The first time a stable or RC build runs after an update, Arke says so once
@@ -26,18 +25,14 @@ pub(crate) use notes::{Block, Highlight, Release};
 use crate::build_info::{self, Channel};
 
 /// The changelogs by language, packed (`texts.rs`).
-const CHANGELOGS: [(&str, &[u8]); 3] = [
+const CHANGELOGS: [(&str, &[u8]); 2] = [
     (
         "en",
         include_bytes!(concat!(env!("OUT_DIR"), "/CHANGELOG.md.z")),
     ),
     (
-        "zh-TW",
-        include_bytes!(concat!(env!("OUT_DIR"), "/CHANGELOG.zh-TW.md.z")),
-    ),
-    (
-        "zh-CN",
-        include_bytes!(concat!(env!("OUT_DIR"), "/CHANGELOG.zh-CN.md.z")),
+        "ru",
+        include_bytes!(concat!(env!("OUT_DIR"), "/CHANGELOG.ru.md.z")),
     ),
 ];
 
@@ -117,8 +112,7 @@ pub(crate) fn set_changelog_for_test(md: Option<&str>) {
 /// Language of the notes for the current UI language.
 pub(crate) fn notes_lang() -> &'static str {
     match rust_i18n::locale().as_ref() {
-        "zh-TW" => "zh-TW",
-        "zh-CN" => "zh-CN",
+        "ru" => "ru",
         _ => "en",
     }
 }
@@ -216,11 +210,6 @@ static TEST_CHANGELOG: parking_lot::Mutex<Option<String>> = parking_lot::Mutex::
 #[cfg(test)]
 pub(crate) fn set_localized_changelog_for_test(text: Option<&str>) {
     *TEST_CHANGELOG.lock() = text.map(str::to_owned);
-}
-
-/// The changelog file in `lang` (for its link on GitHub).
-pub(crate) fn changelog_file(lang: &str) -> &'static str {
-    notes::changelog_file(lang)
 }
 
 /// Text of a block without Markdown markup.

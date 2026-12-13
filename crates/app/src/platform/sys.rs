@@ -90,13 +90,13 @@ pub(crate) use super::windows::{label_app_window, take_taskbar_identity};
 // Whether the system is shutting down, and whether the network connection is metered
 #[cfg(not(windows))]
 pub(crate) use super::unported::sys::{
-    background_work_ok, clock, lower_io_priority, open_in_explorer, run_elevated, windows_version,
+    background_work_ok, clock, lower_io_priority, open_in_explorer, run_elevated,
 };
 #[cfg(not(windows))]
 pub(crate) use super::unported::sys::{connection_metered, shutting_down};
 #[cfg(windows)]
 pub(crate) use super::windows::{
-    background_work_ok, clock, lower_io_priority, open_in_explorer, run_elevated, windows_version,
+    background_work_ok, clock, lower_io_priority, open_in_explorer, run_elevated,
 };
 #[cfg(windows)]
 pub(crate) use super::windows::{connection_metered, shutting_down};

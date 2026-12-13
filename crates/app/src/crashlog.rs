@@ -124,21 +124,10 @@ fn log_time(now: SystemTime, utc_offset: i64) -> String {
     )
 }
 
-/// Path of the log file, or `None` when logging to the console.
-pub(crate) fn log_path() -> Option<&'static std::path::Path> {
-    LOG_PATH.get().map(PathBuf::as_path)
-}
-
 /// The previous log file next to `log` (`arke.log` -> `arke.old.log`): what the log held before
 /// it passed its size limit.
 fn previous_of(log: &Path) -> PathBuf {
     log.with_file_name("arke.old.log")
-}
-
-/// The previous log file, or `None` when logging to the console. A report takes lines from it
-/// too, so what happened before the log last restarted is still there.
-pub(crate) fn previous_log_path() -> Option<PathBuf> {
-    log_path().map(previous_of)
 }
 
 /// The log file being appended to. Once it holds `max` bytes it becomes the previous log (the

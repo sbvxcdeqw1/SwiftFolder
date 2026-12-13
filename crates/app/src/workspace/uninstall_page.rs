@@ -183,7 +183,7 @@ impl SettingsPanel {
                 .flex()
                 .flex_col()
                 .gap(theme::s_4())
-                .child(super::report_page::check_row(
+                .child(super::check_row(
                     "uninstall-keep",
                     t!("uninstall.keep"),
                     keep,

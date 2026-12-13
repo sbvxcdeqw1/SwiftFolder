@@ -2,6 +2,39 @@
 
 use super::*;
 
+#[cfg(windows)]
+#[gpui::test]
+fn notepad_is_a_direct_action_for_any_single_file(cx: &mut TestAppContext) {
+    let fs = FakeFs::new();
+    fs.insert_dir(r"C:\t", vec![file("file without extension", 1)]);
+    let shell = Arc::new(FakeShell::default());
+    let (view, cx) = setup(cx, fs, Arc::clone(&shell), r"C:\t");
+    wait_until(cx, &view, "load", loaded(r"C:\t"));
+
+    right_click(&view, cx, None);
+    let label = t!("menu.open_in_notepad");
+    assert!(
+        !menu_labels(&view, cx)
+            .unwrap()
+            .iter()
+            .any(|row| row == &*label)
+    );
+    cx.simulate_keystrokes("escape");
+
+    right_click(&view, cx, Some(0));
+    let labels = menu_labels(&view, cx).unwrap();
+    assert_eq!(labels[1], &*label);
+    run_command(&view, cx, MenuCommand::OpenInNotepad);
+    wait_shell("open in Notepad", || {
+        !shell.notepad_opened.lock().is_empty()
+    });
+    assert_eq!(
+        *shell.notepad_opened.lock(),
+        [PathBuf::from(r"C:\t\file without extension")]
+    );
+    assert!(shell.opened.lock().is_empty());
+}
+
 /// Background menu: "New text document" picks a unique name (number before the extension) and
 /// starts renaming. "Show more options" reads this folder's background menu.
 #[gpui::test]

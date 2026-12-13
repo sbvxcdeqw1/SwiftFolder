@@ -1181,7 +1181,7 @@ fn connect_checks(connect: Connect, page: &WeakEntity<WelcomePage>) -> AnyElemen
             .flex()
             .flex_col()
             .gap(theme::s_2())
-            .child(super::report_page::check_row(
+            .child(super::check_row(
                 "welcome-keep-running",
                 t!("settings.keep_running"),
                 connect.background(),
@@ -1203,14 +1203,14 @@ fn connect_checks(connect: Connect, page: &WeakEntity<WelcomePage>) -> AnyElemen
             }),
     );
     if let Some(start_menu) = connect.start_menu {
-        rows = rows.child(super::report_page::check_row(
+        rows = rows.child(super::check_row(
             "welcome-start-menu",
             t!("settings.start_menu"),
             start_menu,
             toggle(|c| c.start_menu = c.start_menu.map(|on| !on)),
         ));
     }
-    rows.child(super::report_page::check_row(
+    rows.child(super::check_row(
         "welcome-autostart",
         t!("settings.autostart"),
         connect.autostart,

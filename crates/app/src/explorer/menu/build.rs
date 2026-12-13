@@ -612,6 +612,9 @@ impl Explorer {
         // only listed, so nothing can be made in `\\server` itself.
         let new_in = single && *is_dir && arke_core::net::bare_server(path).is_none();
         let mut entries = vec![item(lab("open", t!("menu.open")), Some("Enter"), C::Open)];
+        if cfg!(windows) && single && !is_dir {
+            entries.push(item(t!("menu.open_in_notepad"), None, C::OpenInNotepad));
+        }
         if single && *is_dir {
             if !self.display.tabs_hidden {
                 entries.push(item(
@@ -1119,6 +1122,7 @@ const fn local_only(command: &MenuCommand) -> bool {
     matches!(
         command,
         C::OpenTerminal
+            | C::OpenInNotepad
             | C::Compress
             | C::ExtractToFolder
             | C::ExtractHere

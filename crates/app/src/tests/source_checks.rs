@@ -374,7 +374,6 @@ const STAYS_LOCAL: &[&str] = &[
     "workspace/rail.rs sidebar_toggle",
     // Settings sections and rows built from the components (Card, Switch, Button and the
     // dropdown); `card` and `wrapping_card` are a settings row, not the Card component.
-    "workspace/report_page.rs report_card",
     "workspace/settings_panel/rows.rs card",
     "workspace/settings_panel/rows.rs wrapping_card",
     "workspace/settings_panel/appearance.rs font_card",
@@ -1648,10 +1647,6 @@ const TEST_HOOKS: &[(&str, &str)] = &[
     ("app/workspace/home_page.rs home_card_drag_for_test", MOTION),
     ("app/workspace/nav.rs run_menu_row_for_test", INSIDE),
     ("app/workspace/recycle_page.rs recycle_for_test", REACHES),
-    (
-        "app/workspace/report_page.rs set_report_text_for_test",
-        SETS_UP,
-    ),
     ("app/workspace/requests.rs api_publish_for_test", OUTSIDE),
     ("app/workspace/requests.rs api_state_for_test", OUTSIDE),
     (

@@ -1267,12 +1267,6 @@ pub(super) static ROWS: &[Row] = &[
         about::setup_guide,
     ),
     Row::new(
-        (P::About, G::AboutRows, 50),
-        "report",
-        "report.title",
-        about::report,
-    ),
-    Row::new(
         (P::About, G::AboutAdvanced, 10),
         "update-route",
         "update.route",

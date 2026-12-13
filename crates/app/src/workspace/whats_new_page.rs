@@ -919,11 +919,7 @@ impl Render for WhatsNewPage {
         .size_full();
         let (title, subtitle) = self.heading();
         let sections = self.sections_shown(cx);
-        let changelog = format!(
-            "{}/blob/main/{}",
-            build_info::SOURCE_URL,
-            whats_new::changelog_file(whats_new::notes_lang())
-        );
+        let changelog = format!("{}/releases", build_info::SOURCE_URL);
         // Tab brings the control it moves to into view in this page's scroll.
         crate::keynav::set_view(Some(self.scroll.clone()));
         div()

@@ -44,7 +44,6 @@ mod place_rename;
 mod rail;
 mod recycle_page;
 mod render;
-mod report_page;
 mod requests;
 mod restore;
 mod saved;
@@ -70,7 +69,6 @@ mod welcome;
 pub(crate) mod whats_new_page;
 pub(crate) use follow_rename::follow_rename_everywhere;
 pub(crate) use look::{apply_theme, chosen_accent};
-pub(crate) use report_page::{ReportDraft, ReportNote};
 // Tests read the Settings page's own state.
 #[cfg(test)]
 pub(crate) use settings_panel::SettingsPanel;
@@ -79,6 +77,20 @@ pub(crate) use sidebar::{
     DraggedPin, leave_drive_everywhere, reload_places_everywhere, reload_remote_everywhere,
 };
 pub(crate) use tabmove::MovedTab;
+
+fn check_row(
+    id: &'static str,
+    label: std::borrow::Cow<'static, str>,
+    on: bool,
+    toggle: impl Fn(&mut App) + 'static,
+) -> gpui::AnyElement {
+    crate::components::Checkbox::new(id, label.into_owned(), on)
+        .key_stop()
+        .text_size(theme::fs_13())
+        .on_toggle(move |_, _, cx| toggle(cx))
+        .into_any_element()
+}
+
 // Tests check that tooltips stay hidden while a menu is open.
 #[cfg(test)]
 pub(crate) use tooltips::tooltips_hidden;

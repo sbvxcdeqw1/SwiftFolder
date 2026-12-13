@@ -198,17 +198,27 @@ impl Explorer {
 
     #[cfg(windows)]
     fn upload_bar(&self, cx: &mut Context<Self>) -> Option<AnyElement> {
+        use arke_platform::windows::upload::PickKind;
+
         let picker = self.upload.as_ref()?;
         let targets = self.menu_targets();
-        let file = match targets.as_slice() {
-            [(path, false)] => Some(path.clone()),
+        let selection = match (picker.dialog.kind, targets.as_slice()) {
+            (PickKind::File, [(path, false)]) | (PickKind::Folder, [(path, true)]) => {
+                Some(path.as_path())
+            }
+            (PickKind::Folder, []) if self.pending.is_none() => self.current_path(),
             _ => None,
+        }
+        .filter(|path| path.is_absolute() && !arke_core::remote::is_remote(path))
+        .map(Path::to_path_buf);
+        let (prompt, confirm) = match picker.dialog.kind {
+            PickKind::File => ("Выберите один файл", "Открыть"),
+            PickKind::Folder => ("Выберите папку", "Выбрать папку"),
         };
-        let name = file
-            .as_deref()
-            .and_then(Path::file_name)
-            .map(|s| s.to_string_lossy().into_owned())
-            .unwrap_or_else(|| "Выберите один файл".into());
+        let name = selection
+            .as_ref()
+            .map(|p| p.file_name().unwrap_or(p.as_os_str()).to_string_lossy())
+            .unwrap_or_else(|| prompt.into());
         Some(
             div()
                 .flex()
@@ -232,9 +242,9 @@ impl Explorer {
                         .rounded_md()
                         .bg(theme::signal())
                         .text_color(theme::on_signal())
-                        .child("Открыть")
-                        .when(file.is_none(), |el| el.opacity(0.45))
-                        .when_some(file, |el, path| {
+                        .child(confirm)
+                        .when(selection.is_none(), |el| el.opacity(0.45))
+                        .when_some(selection, |el, path| {
                             el.cursor_pointer()
                                 .on_click(cx.listener(move |this, _, _, cx| {
                                     if let Some(p) = &this.upload {

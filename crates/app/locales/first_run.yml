@@ -17,16 +17,17 @@ update.title:
   fr: "Mises à jour"
   ko: "업데이트"
 update.desc_short:
-  en: "Release channel, automatic checks and installing new versions"
-  zh-TW: "更新頻道、自動檢查與安裝新版本"
-  zh-CN: "更新渠道、自动检查与安装新版本"
-  de: Release-Kanal, automatische Suche und Installation neuer Versionen
-  es: Canal de versiones, comprobación automática e instalación de versiones nuevas
-  pt-BR: Canal de versões, verificações automáticas e instalação de novas versões
-  ja: リリース チャネル、自動チェック、新しいバージョンのインストール
-  ru: "Канал выпусков, автоматическая проверка и установка новых версий"
-  fr: "Canal de publication, vérifications automatiques et installation des nouvelles versions"
-  ko: "릴리스 채널, 자동 확인, 새 버전 설치"
+  en: "Automatic checks and installation for SwiftFolder releases"
+  zh-TW: "自動檢查及安裝 SwiftFolder 更新"
+  zh-CN: "自动检查并安装 SwiftFolder 更新"
+  de: "Automatisch nach SwiftFolder-Updates suchen und sie installieren"
+  es: "Comprobación e instalación automática de actualizaciones de SwiftFolder"
+  pt-BR: "Verificação e instalação automática de atualizações do SwiftFolder"
+  ja: "SwiftFolder の更新を自動で確認してインストール"
+  ru: "Автоматическая проверка и установка выпусков SwiftFolder"
+  fr: "Vérification et installation automatiques des mises à jour de SwiftFolder"
+  ko: "SwiftFolder 업데이트 자동 확인 및 설치"
+
 update.desc:
   en: "Current version: SwiftFolder %{version}"
   zh-TW: "目前版本：SwiftFolder %{version}"
@@ -38,28 +39,6 @@ update.desc:
   ru: "Текущая версия: SwiftFolder %{version}"
   fr: "Version actuelle : SwiftFolder %{version}"
   ko: "현재 버전: SwiftFolder %{version}"
-update.channel:
-  en: Channel
-  zh-TW: "更新通道"
-  zh-CN: 更新通道
-  de: Kanal
-  es: Canal
-  pt-BR: Canal
-  ja: チャネル
-  ru: "Канал"
-  fr: "Canal"
-  ko: "채널"
-update.channel_desc:
-  en: "Stable is the safest; RC is the next release; Nightly updates daily"
-  zh-TW: "正式版最穩定；RC 是下一版的候選；Nightly 每天更新"
-  zh-CN: "正式版最稳定；RC 是下一版的候选；Nightly 每天更新"
-  de: Stable ist am sichersten; RC ist das nächste Release; Nightly aktualisiert täglich
-  es: Estable es el más seguro; RC es la próxima versión; Nightly se actualiza a diario
-  pt-BR: Estável é o mais seguro; RC é a próxima versão; Nightly atualiza diariamente
-  ja: Stable が最も安定、RC は次のリリース、Nightly は毎日更新されます
-  ru: "Stable — самый надежный; RC — следующий выпуск; Nightly обновляется ежедневно"
-  fr: "Stable est le plus sûr ; RC est la prochaine version ; Nightly se met à jour chaque jour"
-  ko: "Stable이 가장 안정적이고, RC는 다음 릴리스이며, Nightly는 매일 업데이트됩니다"
 update.auto:
   en: Update automatically
   zh-TW: 自動更新

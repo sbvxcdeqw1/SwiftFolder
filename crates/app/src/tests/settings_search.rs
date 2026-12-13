@@ -292,7 +292,6 @@ fn every_page_is_searched(cx: &mut TestAppContext) {
                 "whats_new.link",
                 "whats_new.auto",
                 "onboarding.settings_title",
-                "report.title",
             ],
         ),
     ];
@@ -355,7 +354,7 @@ fn enter_shows_the_page_and_lights_the_setting(cx: &mut TestAppContext) {
         lit.top() >= gpui::px(0.) && lit.bottom() <= viewport.height,
         "the row is scrolled into view: {lit:?} in {viewport:?}"
     );
-    let (scrolled, _) = read_settings(&ws, cx, |p, _| p.scroll_for_test()).unwrap();
+    let scrolled = read_settings(&ws, cx, |p, _| p.scroll_for_test()).unwrap();
     assert!(scrolled < gpui::px(0.), "the page scrolled down to it");
 
     // Another page from the categories: nothing is lit there.

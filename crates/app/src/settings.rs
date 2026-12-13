@@ -150,13 +150,14 @@ const BACKDROP_ACRYLIC: &str = "acrylic";
 /// for Acrylic, and a kept one would bring Acrylic back after it was turned off (or be written
 /// twice); the old switches the migrations read are dropped on the next save, as before; the
 /// export marker belongs in backups only.
-const HANDLED_KEYS: [&str; 6] = [
+const HANDLED_KEYS: [&str; 7] = [
     BACKDROP_KEY,
     OLD_TAB_SWITCH,
     OLD_THIS_PC_COLLAPSED,
     // Read by `legacy_tools::migrate` (Windows only).
     "use_teracopy",
     "space_quicklook",
+    "update_channel_choice",
     EXPORT_MARK,
 ];
 
@@ -1131,10 +1132,9 @@ pub(crate) struct Settings {
     pub(crate) shortcuts: std::collections::BTreeMap<String, Vec<String>>,
     /// Commands run from the command palette, newest first.
     pub(crate) recent_commands: Vec<String>,
-    /// Auto update: channel (`None` follows this build's channel), whether to check automatically,
-    /// and the last check time (Unix seconds).
-    pub(crate) update_channel_choice: Option<crate::build_info::Channel>,
+    /// Whether to check for updates automatically.
     pub(crate) update_auto: bool,
+    /// Last update check (Unix seconds).
     pub(crate) update_checked: Option<u64>,
     /// The update whose notice bar was closed (`Some("0.4.0")`): it doesn't come back for that
     /// version, only for a newer one.
@@ -1313,7 +1313,6 @@ impl Default for Settings {
             mft_list: std::collections::BTreeMap::new(),
             shortcuts: std::collections::BTreeMap::new(),
             recent_commands: Vec::new(),
-            update_channel_choice: None,
             update_auto: false,
             update_checked: None,
             update_dismissed: None,
@@ -2219,12 +2218,6 @@ impl Settings {
         }
         out.retain(|p| !self.search_network_excluded.contains(p));
         out
-    }
-
-    pub(crate) fn update_channel(&self) -> crate::build_info::Channel {
-        self.update_channel_choice
-            .or_else(crate::build_info::built_channel)
-            .unwrap_or_default()
     }
 }
 
@@ -3253,7 +3246,7 @@ mod tests {
         "version": 99,
         "material": "glass",
         "theme": "sepia",
-        "update_channel_choice": "beta",
+        "update_channel_choice": "rc",
         "tint": {"gradient": ["#102030", "#405060"]},
         "density": "compact",
         "show_hidden": true,
@@ -3322,7 +3315,7 @@ mod tests {
                 },
                 place: None,
             }],
-            // `material`, `theme`, `update_channel_choice` and `tint`: their defaults.
+            // `material`, `theme` and `tint`: their defaults.
             other: future_keys(),
             ..Settings::default()
         };
@@ -3331,6 +3324,7 @@ mod tests {
         save(&path, &loaded).unwrap();
         let bytes = std::fs::read(&path).unwrap();
         let saved: serde_json::Value = serde_json::from_slice(&bytes).unwrap();
+        assert!(saved.get("update_channel_choice").is_none());
         assert_eq!(saved["version"], 99, "a later version's number is kept");
         assert_eq!(saved["future_switch"], true);
         assert_eq!(saved["future_look"], future_keys()["future_look"]);
@@ -3756,7 +3750,6 @@ mod tests {
             default_view: ViewMode::Columns,
             nav_scope: NavScope::WithinTab,
             language: Language::Ja,
-            update_channel_choice: Some(crate::build_info::Channel::Rc),
             pinned: vec![p(r"D:\projects")],
             favorites: Some(vec![p(r"C:\Users\u\Desktop")]),
             recent: vec![p(r"D:\projects"), p(r"C:\Users\u")],

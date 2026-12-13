@@ -228,10 +228,6 @@ pub(crate) fn ops_running(cx: &App) -> bool {
         .any(crate::op_center::Job::running)
 }
 
-fn visible_on(release: &Release, channel: Channel) -> bool {
-    Version::parse(&release.version).is_some_and(|v| v.channel() <= channel)
-}
-
 // ───────────────────────── Downloading ─────────────────────────
 
 /// The check found `release`: download it in the background, or offer it by hand as before when
@@ -434,36 +430,9 @@ pub(crate) fn forget(cx: &mut App) {
     }
 }
 
-/// The channel changed to `channel`. A background download it doesn't offer (an RC after
-/// switching to stable) is dropped; one it does stays. Returns whether there was one.
-pub(crate) fn channel_changed(channel: Channel, cx: &mut App) -> bool {
-    let Some(q) = cx.try_global::<Quiet>() else {
-        return false;
-    };
-    if q.wanted.is_none() && q.ready.is_none() {
-        return false;
-    }
-    if q.wanted.as_ref().is_some_and(|r| !visible_on(r, channel)) {
-        stop(cx);
-    }
-    let host = host(cx);
-    let q = state(cx);
-    if q.ready
-        .as_ref()
-        .is_some_and(|(r, _)| !visible_on(r, channel))
-        && let Some((_, file)) = q.ready.take()
-    {
-        host.discard(&file);
-    }
-    if !show_ready(cx) && !downloading(cx) {
-        UpdateState::set(cx, UpdateState::Idle);
-    }
-    true
-}
-
 /// At startup: `file` was downloaded before Arke last quit and hasn't gone in yet (Windows shut
 /// down, or the installer needed a start of its own). It waits for the next restart again, unless
-/// automatic updates were turned off or the channel no longer offers it.
+/// automatic updates were turned off or it is a prerelease from an older build.
 pub(crate) fn restore(file: PathBuf, cx: &mut App) {
     let host = host(cx);
     let name = file
@@ -471,12 +440,8 @@ pub(crate) fn restore(file: PathBuf, cx: &mut App) {
         .and_then(|n| n.to_str())
         .unwrap_or_default()
         .to_owned();
-    let channel = crate::settings::SettingsStore::global(cx)
-        .read(cx)
-        .settings
-        .update_channel();
     let number = update::downloaded_number(&name, &update::asset_suffix())
-        .filter(|n| Version::parse(n).is_some_and(|v| v.channel() <= channel))
+        .filter(|n| Version::parse(n).is_some_and(|v| v.channel() == Channel::Stable))
         .map(str::to_owned);
     let Some(number) = number.filter(|_| enabled(cx)) else {
         host.discard(&file);

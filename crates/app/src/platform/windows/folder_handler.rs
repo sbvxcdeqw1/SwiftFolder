@@ -294,21 +294,6 @@ pub(crate) fn follow_registration(store: &Entity<SettingsStore>, resident: bool,
     follow_setting(store, handler, cx);
 }
 
-/// Who the registry says handles folders and Win+E now, and whether Windows sends Win+E straight
-/// to File Explorer, one line each (read only, for a bug report). Reads the registry.
-pub(crate) fn describe() -> Vec<String> {
-    let Ok(exe) = std::env::current_exe() else {
-        return Vec::new();
-    };
-    let mut lines = folder_handler::describe(&super::registry::UserRegistry, &exe);
-    // Where this is on, Win+E skips the registration and Arke takes it with a hook (#34).
-    lines.push(format!(
-        "- Windows sends Win+E straight to File Explorer: {}",
-        super::e_hook::direct_launch_active()
-    ));
-    lines
-}
-
 /// `arke --restore-explorer`: undoes the registration and turns the setting off so it is not
 /// registered again at the next start. Returns whether everything worked.
 ///

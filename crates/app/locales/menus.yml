@@ -503,6 +503,9 @@ menu.open:
   ru: "Открыть"
   fr: "Ouvrir"
   ko: "열기"
+menu.open_in_notepad:
+  en: "Open in Notepad"
+  ru: "Открыть в Блокноте"
 menu.open_in_new_tab:
   en: Open in new tab
   zh-TW: 在新分頁開啟

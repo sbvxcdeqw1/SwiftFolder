@@ -1,5 +1,5 @@
-//! Optional bridge for standard Windows Open dialogs. The original owner
-//! continues to validate the file and apply its own extension filter.
+//! Optional bridge for standard Windows file and folder pickers. The original owner
+//! validates the selection and applies its own filters.
 use std::{
     cell::RefCell,
     path::{Path, PathBuf},
@@ -91,23 +91,39 @@ fn caption(h: HWND) -> String {
     String::from_utf16_lossy(&buf[..count.min(buf.len())])
 }
 
-#[derive(Clone, Debug)]
+/// The type of selection requested by a standard Windows dialog.
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub enum PickKind {
+    /// The caller expects a file.
+    File,
+    /// The caller expects a filesystem folder.
+    Folder,
+}
+
 /// Identity and controls of a validated Open dialog.
+#[derive(Clone, Debug)]
 pub struct Dialog {
     window: isize,
     pid: u32,
     edit: isize,
     button: isize,
+    /// What the caller accepts.
+    pub kind: PickKind,
     /// Initial directory, if the address bar exposes a filesystem path.
     pub folder: Option<PathBuf>,
     /// Caption supplied by the caller.
     pub title: String,
 }
-fn is_open(label: &str) -> bool {
-    matches!(
-        label.replace('&', "").trim().to_lowercase().as_str(),
-        "открыть" | "open" | "выбрать файл" | "загрузить" | "upload"
-    )
+fn pick_kind(label: &str) -> Option<PickKind> {
+    match label.replace('&', "").trim().to_lowercase().as_str() {
+        "открыть" | "open" | "выбрать файл" | "загрузить" | "upload" => {
+            Some(PickKind::File)
+        }
+        "выбор папки" | "выбрать папку" | "select folder" | "select a folder" => {
+            Some(PickKind::Folder)
+        }
+        _ => None,
+    }
 }
 
 impl Dialog {
@@ -142,18 +158,11 @@ impl Dialog {
                 return None;
             }
             let button = GetDlgItem(Some(h), 1).ok()?;
-            if class(button) != "Button" || !is_open(&caption(button)) {
+            if class(button) != "Button" {
                 return None;
             }
-            let outer = GetDlgItem(Some(h), 1148).ok()?;
-            if class(outer) != "ComboBoxEx32" {
-                return None;
-            }
-            let combo = FindWindowExW(Some(outer), None, w!("ComboBox"), None).ok()?;
-            let edit = FindWindowExW(Some(combo), None, w!("Edit"), None).ok()?;
-            if !IsWindowVisible(outer).as_bool() {
-                return None;
-            }
+            let kind = pick_kind(&caption(button))?;
+            let edit = Self::path_edit(h, kind)?;
             let mut title = [0; 260];
             let n = GetWindowTextW(h, &mut title);
             let title = String::from_utf16_lossy(&title[..n.max(0) as usize]);
@@ -184,8 +193,27 @@ impl Dialog {
                 pid,
                 edit: edit.0 as isize,
                 button: button.0 as isize,
+                kind,
                 folder,
                 title,
+            })
+        }
+    }
+    fn path_edit(h: HWND, kind: PickKind) -> Option<HWND> {
+        // SAFETY: only known control IDs and classes under the validated dialog are used.
+        unsafe {
+            let combo_edit = GetDlgItem(Some(h), 1148).ok().and_then(|outer| {
+                if class(outer) != "ComboBoxEx32" || !IsWindowVisible(outer).as_bool() {
+                    return None;
+                }
+                let combo = FindWindowExW(Some(outer), None, w!("ComboBox"), None).ok()?;
+                FindWindowExW(Some(combo), None, w!("Edit"), None).ok()
+            });
+            combo_edit.or_else(|| {
+                let edit = (kind == PickKind::Folder)
+                    .then(|| GetDlgItem(Some(h), 1152).ok())
+                    .flatten()?;
+                (class(edit) == "Edit" && IsWindowVisible(edit).as_bool()).then_some(edit)
             })
         }
     }
@@ -218,7 +246,11 @@ impl Dialog {
     /// Hand an explicitly chosen path to the native picker.
     pub fn choose(&self, path: &Path) -> bool {
         use std::os::windows::ffi::OsStrExt;
-        if !path.is_absolute() || !self.valid() || !is_open(&caption(HWND(self.button as _))) {
+        if !path.is_absolute()
+            || arke_core::remote::is_remote(path)
+            || !self.valid()
+            || pick_kind(&caption(HWND(self.button as _))) != Some(self.kind)
+        {
             return false;
         }
         let mut text: Vec<u16> = path.as_os_str().encode_wide().collect();
@@ -257,6 +289,91 @@ impl Dialog {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    #[ignore = "child of the isolated native folder picker test"]
+    fn folder_picker_fixture() {
+        use windows::Win32::System::Com::{CLSCTX_INPROC_SERVER, CoCreateInstance, CoTaskMemFree};
+        use windows::Win32::UI::Shell::{
+            FOS_DONTADDTORECENT, FOS_FORCEFILESYSTEM, FOS_PICKFOLDERS, FileOpenDialog,
+            IFileOpenDialog, SIGDN_FILESYSPATH,
+        };
+        use windows::core::PWSTR;
+
+        let expected = PathBuf::from(std::env::var_os("SWIFT_TEST_FOLDER").unwrap());
+        let _com = crate::windows::fileops::Com::init().unwrap();
+        // SAFETY: this test owns the COM apartment and dialog throughout the calls.
+        let result = unsafe {
+            let dialog: IFileOpenDialog =
+                CoCreateInstance(&FileOpenDialog, None, CLSCTX_INPROC_SERVER).unwrap();
+            let options = dialog.GetOptions().unwrap();
+            dialog
+                .SetOptions(options | FOS_PICKFOLDERS | FOS_FORCEFILESYSTEM | FOS_DONTADDTORECENT)
+                .unwrap();
+            dialog
+                .SetTitle(w!("SwiftFolder native folder test"))
+                .unwrap();
+            dialog.SetOkButtonLabel(w!("Выбор папки")).unwrap();
+            dialog.Show(None).unwrap();
+            let path: PWSTR = dialog
+                .GetResult()
+                .unwrap()
+                .GetDisplayName(SIGDN_FILESYSPATH)
+                .unwrap();
+            let result = String::from_utf16_lossy(path.as_wide());
+            CoTaskMemFree(Some(path.0.cast()));
+            PathBuf::from(result)
+        };
+        assert_eq!(result, expected);
+    }
+
+    #[test]
+    #[ignore = "run on an isolated desktop because the fixture opens a native dialog"]
+    fn native_folder_round_trip() {
+        use std::{
+            process::Command,
+            time::{Duration, Instant},
+        };
+
+        let path = std::env::temp_dir().join(format!("SwiftFolder папка {}", std::process::id()));
+        std::fs::create_dir(&path).unwrap();
+        let mut child = Command::new(std::env::current_exe().unwrap())
+            .env("SWIFT_TEST_FOLDER", &path)
+            .args([
+                "--ignored",
+                "--exact",
+                "windows::upload::tests::folder_picker_fixture",
+            ])
+            .spawn()
+            .unwrap();
+        let deadline = Instant::now() + Duration::from_secs(8);
+        let mut sent = false;
+        let mut success = false;
+        while Instant::now() < deadline {
+            if let Some(status) = child.try_wait().unwrap() {
+                success = status.success();
+                break;
+            }
+            if !sent
+                && let Ok(h) =
+                    unsafe { FindWindowW(w!("#32770"), w!("SwiftFolder native folder test")) }
+                && let Some(dialog) = Dialog::ready(h.0 as isize)
+                && dialog.pid == child.id()
+                && dialog.kind == PickKind::Folder
+            {
+                sent = dialog.choose(&path);
+            }
+            std::thread::sleep(Duration::from_millis(20));
+        }
+        let _ = child.kill();
+        let _ = child.wait();
+        let _ = std::fs::remove_dir(path);
+        assert!(
+            sent && success,
+            "folder handoff sent={sent}, accepted={success}"
+        );
+    }
+
     #[test]
     #[ignore = "opens a temporary Windows file dialog"]
     fn native_round_trip() {
@@ -326,10 +443,12 @@ mod tests {
 
     #[test]
     fn does_not_submit_save_or_confirmation_dialogs() {
-        assert!(is_open("&Открыть"));
-        assert!(is_open("&Open"));
+        assert_eq!(pick_kind("&Открыть"), Some(PickKind::File));
+        assert_eq!(pick_kind("&Open"), Some(PickKind::File));
+        assert_eq!(pick_kind("Выбор &папки"), Some(PickKind::Folder));
+        assert_eq!(pick_kind("Select Folder"), Some(PickKind::Folder));
         for label in ["Save", "Сохранить", "ОК", "Да", "Выполнить"] {
-            assert!(!is_open(label));
+            assert_eq!(pick_kind(label), None);
         }
     }
 }

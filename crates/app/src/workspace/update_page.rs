@@ -1,4 +1,4 @@
-//! Settings > About > Updates: channel, auto-check, current state and the next action.
+//! Settings > About > Updates: auto-check, current state and the next action.
 //! Also the "update available" badge on the sidebar Settings entry. Logic lives in `update.rs`.
 
 use std::borrow::Cow;
@@ -10,7 +10,7 @@ use gpui::{
 use rust_i18n::t;
 
 use super::Workspace;
-use super::settings_panel::{SettingsEvent, SettingsPanel, Ui, choice_with, expander_spoken, set};
+use super::settings_panel::{SettingsEvent, SettingsPanel, expander_spoken, set};
 use crate::a11y::A11yExt as _;
 use crate::assets::Icon;
 use crate::build_info::{self, Channel};
@@ -38,7 +38,6 @@ pub(super) fn update_card(
     s: &Settings,
     open: bool,
     shell: &dyn crate::shell::Shell,
-    ui: &Ui,
     cx: &mut Context<SettingsPanel>,
 ) -> AnyElement {
     let state = UpdateState::get(cx);
@@ -65,7 +64,6 @@ pub(super) fn update_card(
             crate::update_quiet::hidden(cx),
             crate::update_quiet::host(cx).has_source(),
             shell,
-            ui,
             cx.weak_entity(),
         ),
         cx,
@@ -82,10 +80,9 @@ fn body(
     quiet: bool,
     source: bool,
     shell: &dyn crate::shell::Shell,
-    ui: &Ui,
     panel: gpui::WeakEntity<SettingsPanel>,
 ) -> AnyElement {
-    // Scoop or winget owns the exe: channels and checks don't apply, point at its command instead.
+    // Scoop or winget owns the exe: point at its update command.
     if let Some(manager) = update::package_manager() {
         return div()
             .child(status_line(
@@ -102,24 +99,6 @@ fn body(
             .into_any_element();
     }
     let no_source = !source;
-    let current = s.update_channel();
-    let channel = choice_with(
-        "update-channel",
-        &[
-            (Channel::Stable, Channel::Stable.label()),
-            (Channel::Rc, Channel::Rc.label()),
-            (Channel::Nightly, Channel::Nightly.label()),
-        ],
-        current,
-        move |value, cx| {
-            set(cx, move |st| st.update_channel_choice = Some(value));
-            if value != current {
-                update::channel_changed(value, cx);
-            }
-        },
-        None,
-        ui,
-    );
     // Turning it on looks for an update right away, not at the next hourly round.
     let auto = crate::components::Switch::new("update-auto", s.update_auto)
         .key_stop()
@@ -128,16 +107,11 @@ fn body(
             update::auto_changed(cx);
         })
         .into_any_element();
-    let mut out = div()
-        .flex()
-        .flex_col()
-        .gap(theme::s_12())
-        .child(row(
-            t!("update.channel"),
-            Some(t!("update.channel_desc")),
-            channel,
-        ))
-        .child(row(t!("update.auto"), Some(t!("update.auto_desc")), auto));
+    let mut out = div().flex().flex_col().gap(theme::s_12()).child(row(
+        t!("update.auto"),
+        Some(t!("update.auto_desc")),
+        auto,
+    ));
     if no_source {
         return out
             .child(status_line(
@@ -148,14 +122,13 @@ fn body(
             ))
             .into_any_element();
     }
-    let channel = s.update_channel();
     let line = match state.clone() {
         UpdateState::Idle | UpdateState::UpToDate | UpdateState::Failed(_) => {
             let (icon, color, text) = match state {
                 // A test version ahead of the stable release has nothing to update to, and no
                 // downgrade is offered: say when it moves over by itself.
-                UpdateState::UpToDate => update::ahead_of_stable(channel, build_info::VERSION)
-                    .map_or_else(
+                UpdateState::UpToDate => {
+                    update::ahead_of_stable(Channel::Stable, build_info::VERSION).map_or_else(
                         || {
                             (
                                 Icon::Check,
@@ -170,7 +143,8 @@ fn body(
                                 t!("update.ahead_of_stable", version = version).into_owned(),
                             )
                         },
-                    ),
+                    )
+                }
                 UpdateState::Failed(e) => (
                     Icon::Close,
                     theme::danger(),
@@ -191,7 +165,7 @@ fn body(
                     t!("update.check"),
                     true,
                     move |_, _, cx| {
-                        update::start_check(channel, cx);
+                        update::start_check(cx);
                     },
                 )),
             )

@@ -1,6 +1,5 @@
 //! Settings › About and updates: the version, the settings file, updates, What's New, the setup
-//! guide, reporting a problem, and removing Arke. The page's own state is the update route's box,
-//! the report's scrolling and the removal's confirmation.
+//! guide and removing SwiftFolder. The page keeps the update route and removal confirmation.
 
 use std::borrow::Cow;
 
@@ -39,7 +38,6 @@ pub(super) fn update(p: &Page<'_>, cx: &mut Context<SettingsPanel>) -> AnyElemen
         p.s,
         p.panel.expanded.contains("update"),
         p.panel.shell.as_ref(),
-        p.ui,
         cx,
     )
 }
@@ -115,16 +113,6 @@ pub(super) fn whats_new_auto(p: &Page<'_>, _: &mut Context<SettingsPanel>) -> An
         switch("whats-new-auto", p.s.whats_new_auto, |st| {
             st.whats_new_auto = !st.whats_new_auto;
         }),
-    )
-}
-
-pub(super) fn report(p: &Page<'_>, cx: &mut Context<SettingsPanel>) -> AnyElement {
-    let page = p.panel;
-    super::super::report_page::report_card(
-        page.expanded.contains("report"),
-        &page.report_scroll,
-        &page.report_scrollbar,
-        cx,
     )
 }
 

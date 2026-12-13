@@ -67,13 +67,12 @@ pub(crate) fn observe_admin_programs<V: 'static>(cx: &mut gpui::Context<V>) -> g
 }
 
 // The registration that makes Arke the file manager: whether this process may touch it, keeping
-// it in step with the setting, `--restore-explorer`, and what it is now (for a bug report).
+// it in step with the setting and handling `--restore-explorer`.
 #[cfg(not(windows))]
 pub(crate) use super::unported::takeover::{
-    describe_registration, follow_registration, registration_allowed, restore_cli,
+    follow_registration, registration_allowed, restore_cli,
 };
 #[cfg(windows)]
 pub(crate) use super::windows::folder_handler::{
-    describe as describe_registration, follow_registration, restore_cli,
-    shell_allowed as registration_allowed,
+    follow_registration, restore_cli, shell_allowed as registration_allowed,
 };

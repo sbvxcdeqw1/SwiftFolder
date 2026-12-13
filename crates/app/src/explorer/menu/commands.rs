@@ -88,6 +88,27 @@ impl Explorer {
                 }
             }
             C::Open => self.open_targets(&targets, cx),
+            C::OpenInNotepad => {
+                if let [(path, false)] = targets.as_slice() {
+                    let path = path.clone();
+                    let shell = Arc::clone(&self.services.shell);
+                    let tx = self.events_tx.clone();
+                    spawn_thread("open-in-notepad", move || {
+                        if let Err(error) = shell.open_in_notepad(&path) {
+                            let name = path
+                                .file_name()
+                                .unwrap_or(path.as_os_str())
+                                .to_string_lossy();
+                            let _ = tx.send(AppEvent::Notice(Err(t!(
+                                "error.open_failed",
+                                name = name,
+                                error = error
+                            )
+                            .into_owned())));
+                        }
+                    });
+                }
+            }
             C::OpenInNewTab => {
                 if let Some((path, true)) = targets.first().cloned() {
                     cx.emit(ExplorerEvent::OpenInNewTab {
@@ -340,6 +361,7 @@ impl Explorer {
             return;
         }
         if let [(path, false)] = targets
+            && !self.picking_upload()
             && self.browse_archive(path, cx)
         {
             return;

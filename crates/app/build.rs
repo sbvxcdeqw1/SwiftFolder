@@ -81,15 +81,17 @@ fn pack(name: &str, text: &str) {
 fn pack_documents(root: &Path) {
     for name in [
         "CHANGELOG.md",
-        "CHANGELOG.zh-TW.md",
-        "CHANGELOG.zh-CN.md",
+        "CHANGELOG.ru.md",
         "THIRD_PARTY_LICENSES.md",
     ] {
         let path = root.join(name);
         println!("cargo:rerun-if-changed={}", path.display());
         let text = std::fs::read_to_string(&path)
             .unwrap_or_else(|err| panic!("cannot read {}: {err}", path.display()));
-        pack(&format!("{name}.z"), &text);
+        let swiftfolder_notes = text
+            .split_once("<!-- Upstream Arke history -->")
+            .map_or(text.as_str(), |(notes, _)| notes);
+        pack(&format!("{name}.z"), swiftfolder_notes);
     }
 }
 

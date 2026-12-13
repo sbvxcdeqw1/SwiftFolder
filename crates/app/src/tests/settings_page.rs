@@ -232,9 +232,7 @@ fn the_wheel_over_dimmed_settings_scrolls_the_page(cx: &mut TestAppContext) {
     cx.run_until_parked();
     assert!(!settings(cx).global_search, "off by default");
     let page = |cx: &mut VisualTestContext| {
-        read_settings(&ws, cx, |p, _| p.scroll_for_test())
-            .expect("settings should be open")
-            .0
+        read_settings(&ws, cx, |p, _| p.scroll_for_test()).expect("settings should be open")
     };
     assert_eq!(page(cx), px(0.));
     let over = cx
@@ -490,97 +488,6 @@ fn the_settings_file_is_shown_in_arke(cx: &mut TestAppContext) {
         shell.revealed.lock().is_empty(),
         "File Explorer isn't opened"
     );
-}
-
-/// Settings › About › Report a problem: Copy next to the e-mail address puts the address on the
-/// clipboard, off the UI thread.
-#[gpui::test]
-fn the_report_card_copies_the_support_address(cx: &mut TestAppContext) {
-    let fs = FakeFs::new();
-    fs.insert_dir(r"C:\o", vec![file("a.txt", 1)]);
-    let shell = Arc::new(FakeShell::default());
-    let (_ws, cx) = setup_workspace_with(cx, fs, Arc::clone(&shell), r"C:\o");
-    // Tall enough that the whole card is in view.
-    cx.simulate_resize(gpui::size(gpui::px(1200.), gpui::px(2400.)));
-    cx.dispatch_action(crate::workspace::OpenSettings);
-    cx.run_until_parked();
-    settings_category(cx, &t!("settings.about"));
-    // The report is there already: written in the background, it would move the button when it
-    // comes in.
-    cx.update(|_, cx| Workspace::set_report_text_for_test("report".to_owned(), cx));
-    expand_card(cx, &t!("report.title"));
-    let copy = cx
-        .debug_bounds("report-email-copy")
-        .expect("the address has a Copy button");
-    cx.simulate_click(copy.center(), gpui::Modifiers::none());
-    wait_shell_in(cx, "the copy", || shell.clipboard_text.lock().is_some());
-    assert_eq!(
-        shell.clipboard_text.lock().as_deref(),
-        Some("service@koimsurai.com")
-    );
-}
-
-/// Settings › About › Report a problem: the wheel over the report text scrolls the text, not the
-/// page, until the text reaches its end; then the page takes over.
-#[gpui::test]
-fn the_wheel_over_the_report_scrolls_the_report_first(cx: &mut TestAppContext) {
-    use gpui::{ScrollDelta, ScrollEvent, point, px};
-    let fs = FakeFs::new();
-    fs.insert_dir(r"C:\o", vec![file("a.txt", 1)]);
-    let (ws, cx) = setup_workspace(cx, fs, r"C:\o");
-    // Short enough that the page itself scrolls.
-    cx.simulate_resize(gpui::size(px(1200.), px(600.)));
-    cx.dispatch_action(crate::workspace::OpenSettings);
-    cx.run_until_parked();
-    settings_category(cx, &t!("settings.about"));
-    expand_card(cx, &t!("report.title"));
-    let report: Vec<String> = (0..200).map(|i| format!("- line {i}")).collect();
-    cx.update(|_, cx| Workspace::set_report_text_for_test(report.join("\n"), cx));
-    cx.run_until_parked();
-    let offsets = |cx: &mut VisualTestContext| {
-        read_settings(&ws, cx, |p, _| p.scroll_for_test()).expect("settings should be open")
-    };
-    let preview = |cx: &mut VisualTestContext| {
-        cx.debug_bounds("report-preview")
-            .expect("the report text should be drawn")
-    };
-    let wheel = |cx: &mut VisualTestContext, at: gpui::Point<gpui::Pixels>, dy: f32| {
-        cx.simulate_event(ScrollEvent {
-            position: at,
-            delta: ScrollDelta::Pixels(point(px(0.), px(dy))),
-            ..ScrollEvent::default()
-        });
-        cx.run_until_parked();
-    };
-    assert_eq!(offsets(cx), (px(0.), px(0.)));
-
-    // Above the report (still below the window's edge), the wheel scrolls the page, which brings
-    // the report into view.
-    let above = point(preview(cx).origin.x, px(300.));
-    wheel(cx, above, -400.);
-    let (page, text) = offsets(cx);
-    assert!(page < px(0.), "the page scrolls: {page:?}");
-    assert_eq!(text, px(0.));
-
-    // Over the report, the report scrolls and the page stays.
-    let over = preview(cx).center();
-    wheel(cx, over, -60.);
-    let (still, text) = offsets(cx);
-    assert!(text < px(0.), "the report text scrolls: {text:?}");
-    assert_eq!(still, page, "the page stays put");
-    // Back up too.
-    wheel(cx, over, 30.);
-    assert_eq!(offsets(cx), (page, text + px(30.)));
-    let text = text + px(30.);
-
-    // At the end of the text, the page scrolls instead.
-    for _ in 0..100 {
-        let over = preview(cx).center();
-        wheel(cx, over, -60.);
-    }
-    let (after, end) = offsets(cx);
-    assert!(end < text, "{end:?}");
-    assert!(after < page, "then the page scrolls: {after:?}");
 }
 
 /// Browse buttons: the file dialog runs off the UI thread with a filter for the card, and the

@@ -1771,24 +1771,27 @@ impl Shell for WinShell {
 
     fn open_terminal(&self, dir: &Path) -> Result<(), ShellError> {
         use windows::Win32::Foundation::ERROR_CANCELLED;
-        use windows::Win32::System::SystemInformation::GetSystemDirectoryW;
         debug_assert!(
             !arke_core::fs::is_ui_thread(),
             "open_terminal must not run on the UI thread"
         );
         // Resolve the executable from Windows' system directory before asking for elevation.
-        let mut system = [0; 260];
-        // SAFETY: system is a writable UTF-16 buffer.
-        let len = unsafe { GetSystemDirectoryW(Some(&mut system)) } as usize;
-        if len == 0 || len >= system.len() {
-            return Err(std::io::Error::last_os_error().into());
-        }
-        let program = PathBuf::from(os_string_from_wide(&system[..len]))
-            .join(r"WindowsPowerShell\v1.0\powershell.exe");
+        let program = system_directory()?.join(r"WindowsPowerShell\v1.0\powershell.exe");
         match shell_execute_verb(program.as_os_str(), "-NoProfile", dir, Some("runas")) {
             Err(error) if error.code() == ERROR_CANCELLED.to_hresult() => Ok(()),
             result => Ok(result?),
         }
+    }
+
+    fn open_in_notepad(&self, path: &Path) -> Result<(), ShellError> {
+        debug_assert!(
+            !arke_core::fs::is_ui_thread(),
+            "open_in_notepad must not run on the UI thread"
+        );
+        std::process::Command::new(system_directory()?.join("notepad.exe"))
+            .arg(path)
+            .spawn()?;
+        Ok(())
     }
 
     fn run_in(&self, command_line: &str, dir: &Path) -> Result<(), ShellError> {
@@ -2843,6 +2846,18 @@ fn set_default_app_dialog(
         Err(e) if e.code() == windows::Win32::Foundation::ERROR_CANCELLED.to_hresult() => Ok(()),
         other => other,
     }
+}
+
+fn system_directory() -> std::io::Result<PathBuf> {
+    use windows::Win32::System::SystemInformation::GetSystemDirectoryW;
+
+    let mut system = [0; 260];
+    // SAFETY: system is a writable UTF-16 buffer.
+    let len = unsafe { GetSystemDirectoryW(Some(&mut system)) } as usize;
+    if len == 0 || len >= system.len() {
+        return Err(std::io::Error::last_os_error());
+    }
+    Ok(PathBuf::from(os_string_from_wide(&system[..len])))
 }
 
 /// Starts `program` in `dir` via ShellExecuteEx, which resolves PATH and app execution aliases.

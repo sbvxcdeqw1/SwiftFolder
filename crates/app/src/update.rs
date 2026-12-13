@@ -728,8 +728,8 @@ pub(crate) fn downloaded_number<'a>(name: &'a str, suffix: &str) -> Option<&'a s
     Some(version)
 }
 
-/// [`clean_up_old`] in `dir`: keeps the newest finished download newer than `current` and its
-/// partial download, and deletes the rest.
+/// [`clean_up_old`] in `dir`: keeps the newest stable download newer than `current` and
+/// resumable partial downloads for newer stable releases.
 fn keep_pending(dir: &Path, current: &Version, suffix: &str) -> Option<PathBuf> {
     let entries: Vec<PathBuf> = std::fs::read_dir(dir)
         .ok()?
@@ -741,7 +741,7 @@ fn keep_pending(dir: &Path, current: &Version, suffix: &str) -> Option<PathBuf> 
         .filter_map(|p| {
             let name = p.file_name()?.to_str()?;
             downloaded_version(name, suffix)
-                .filter(|v| v > current)
+                .filter(|v| v > current && v.channel() == Channel::Stable)
                 .map(|v| (v, p))
         })
         .max_by(|a, b| a.0.cmp(&b.0))
@@ -753,7 +753,7 @@ fn keep_pending(dir: &Path, current: &Version, suffix: &str) -> Option<PathBuf> 
                 .file_stem()
                 .and_then(|s| s.to_str())
                 .and_then(|s| downloaded_version(&format!("{s}.exe"), suffix))
-                .is_some_and(|v| v > *current);
+                .is_some_and(|v| v > *current && v.channel() == Channel::Stable);
         let kept_signature = newest.as_ref().is_some_and(|n| *path == signature_path(n));
         if newest.as_ref() != Some(path) && !partial_newer && !kept_signature {
             let _ = std::fs::remove_file(path);
@@ -915,7 +915,7 @@ impl UpdateState {
 }
 
 /// Check for updates in the background; results go to [`UpdateState`].
-pub(crate) fn start_check(channel: Channel, cx: &mut App) {
+pub(crate) fn start_check(cx: &mut App) {
     if matches!(
         UpdateState::get(cx),
         UpdateState::Checking | UpdateState::Downloading(..)
@@ -927,33 +927,19 @@ pub(crate) fn start_check(channel: Channel, cx: &mut App) {
     let (tx, rx) = flume::bounded(1);
     let host = crate::update_quiet::host(cx);
     crate::explorer::spawn_thread("update-check", move || {
-        let _ = tx.send(host.check(channel));
+        let _ = tx.send(host.check(Channel::Stable));
     });
     cx.spawn(async move |cx| {
         let Ok(result) = rx.recv_async().await else {
             return;
         };
-        cx.update(|cx| checked(channel, result, cx));
+        cx.update(|cx| checked(result, cx));
     })
     .detach();
 }
 
-/// A check for `channel` came back.
-pub(crate) fn checked(
-    channel: Channel,
-    result: Result<Option<Release>, UpdateError>,
-    cx: &mut App,
-) {
-    // The channel changed while this was running: its answer is for the old one.
-    let now = crate::settings::SettingsStore::global(cx)
-        .read(cx)
-        .settings
-        .update_channel();
-    if now != channel {
-        UpdateState::set(cx, UpdateState::Idle);
-        start_check(now, cx);
-        return;
-    }
+/// A check for updates came back.
+pub(crate) fn checked(result: Result<Option<Release>, UpdateError>, cx: &mut App) {
     match result {
         // With automatic updates on, it downloads in the background (`update_quiet.rs`).
         Ok(Some(release)) => crate::update_quiet::found(release, cx),
@@ -1204,50 +1190,6 @@ pub(crate) fn roll_back(exe: &Path) -> std::io::Result<()> {
     std::fs::rename(&old, exe)
 }
 
-/// What to do with the shown result once the update channel changes.
-#[derive(Debug, PartialEq, Eq)]
-pub(crate) enum OnChannelChange {
-    /// A download is running or done: that release stays.
-    Keep,
-    /// Checks are off: drop the old channel's answer, don't contact GitHub.
-    Forget,
-    /// Check the new channel right away.
-    Check,
-}
-
-pub(crate) const fn on_channel_change(state: &UpdateState, can_check: bool) -> OnChannelChange {
-    match state {
-        UpdateState::Downloading(..) | UpdateState::Ready(..) | UpdateState::Canceled(..) => {
-            OnChannelChange::Keep
-        }
-        _ if can_check => OnChannelChange::Check,
-        _ => OnChannelChange::Forget,
-    }
-}
-
-/// The channel was changed in Settings. Without this the page kept showing the old channel's
-/// answer ("up to date") until the next check, so switching seemed to do nothing.
-pub(crate) fn channel_changed(channel: Channel, cx: &mut App) {
-    let auto = crate::settings::SettingsStore::global(cx)
-        .read(cx)
-        .settings
-        .update_auto;
-    let can_check = auto && !build_info::RELEASES_REPO.is_empty() && package_manager().is_none();
-    // A background download the new channel doesn't offer is dropped; one it does stays.
-    if crate::update_quiet::channel_changed(channel, cx) {
-        if can_check {
-            start_check(channel, cx);
-        }
-        return;
-    }
-    match on_channel_change(&UpdateState::get(cx), can_check) {
-        OnChannelChange::Keep => {}
-        OnChannelChange::Forget => UpdateState::set(cx, UpdateState::Idle),
-        // A check for the old channel may be running; it restarts itself when it lands.
-        OnChannelChange::Check => start_check(channel, cx),
-    }
-}
-
 /// "Update automatically" was just flipped in Settings. Turning it on looks for an update right
 /// away (not at the next hourly round), so the card shows what there is: found, then
 /// downloading in the background.
@@ -1259,7 +1201,7 @@ pub(crate) fn auto_changed(cx: &mut App) {
     if !settings.update_auto || !crate::update_quiet::host(cx).can_update() {
         return;
     }
-    start_check(settings.update_channel(), cx);
+    start_check(cx);
 }
 
 /// The version a pre-release will become (`0.12.0` for `0.12.0-rc.2`), when `current` is a
@@ -1293,7 +1235,7 @@ pub(crate) fn auto_check(cx: &mut App) {
         return;
     }
     if check_due(settings.update_checked, unix_now()) {
-        start_check(settings.update_channel(), cx);
+        start_check(cx);
     } else {
         // Found on a metered connection: download it once the connection allows.
         crate::update_quiet::resume(cx);
@@ -1554,38 +1496,6 @@ mod tests {
         assert!(pick_from_feed_for("<html>", "o/r", Channel::Stable, &current, "").is_none());
     }
 
-    #[test]
-    fn changing_the_channel_rechecks_unless_a_download_holds_on() {
-        let release = Release {
-            version: "0.4.0-rc.1".into(),
-            exe_url: String::new(),
-            exe_name: String::new(),
-            size: 0,
-            sha_url: None,
-            sig_url: String::new(),
-            notes: String::new(),
-            page: String::new(),
-        };
-        for state in [
-            UpdateState::Idle,
-            UpdateState::UpToDate,
-            UpdateState::Checking,
-            UpdateState::Available(release.clone()),
-            UpdateState::Failed("x".into()),
-        ] {
-            assert_eq!(on_channel_change(&state, true), OnChannelChange::Check);
-            assert_eq!(on_channel_change(&state, false), OnChannelChange::Forget);
-        }
-        let held = [
-            UpdateState::Downloading(release.clone(), 1, 2),
-            UpdateState::Ready(release.clone(), PathBuf::new()),
-            UpdateState::Canceled(release, PathBuf::new()),
-        ];
-        for state in held {
-            assert_eq!(on_channel_change(&state, true), OnChannelChange::Keep);
-        }
-    }
-
     /// Right after an update the first window brings back the last tabs, whatever the setting;
     /// after that the setting applies again.
     #[test]
@@ -1842,6 +1752,9 @@ mod tests {
             "swiftfolder-0.6.0.exe.minisig",
             "swiftfolder-0.5.0.exe.minisig",
             "swiftfolder-0.7.0.part",
+            "swiftfolder-0.9.0-rc.1.exe",
+            "swiftfolder-0.9.0-rc.1.exe.minisig",
+            "swiftfolder-0.9.0-nightly.1.part",
             "swiftfolder-0.2.0.part",
             "swiftfolder-0.6.0-setup.exe",
         ] {

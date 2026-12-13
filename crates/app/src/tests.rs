@@ -295,6 +295,7 @@ struct FakeShell {
     /// What Windows' Quick Access has pinned (`None`: unreadable).
     quick_access: Mutex<Option<Vec<PathBuf>>>,
     opened: Mutex<Vec<PathBuf>>,
+    notepad_opened: Mutex<Vec<PathBuf>>,
     /// The view order each `opened` file was opened in.
     opened_sorts: Mutex<Vec<Option<SortSpec>>>,
     /// The files of each `open_many` call (they are in `opened` too).
@@ -619,6 +620,12 @@ impl Shell for FakeShell {
         self.opened.lock().extend(paths.iter().cloned());
         self.opened_batches.lock().push(paths.to_vec());
         Vec::new()
+    }
+
+    fn open_in_notepad(&self, path: &Path) -> Result<(), ShellError> {
+        assert!(!arke_core::fs::is_ui_thread());
+        self.notepad_opened.lock().push(path.to_path_buf());
+        Ok(())
     }
 
     fn opens_with_arke(&self, path: &Path) -> bool {
